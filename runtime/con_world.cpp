@@ -502,7 +502,8 @@ namespace con::world
         water.texture = texture;
         water.material.tex0 = texture->key;
         water.material.blend = fix < 0 ? bozo::render::Material::Blend::Additive : bozo::render::Material::Blend::Alpha;
-        water.material.depthTest = false;
+        water.material.depthTest = true;
+        water.material.depthGreater = true;
         water.material.depthWrite = false;
         std::memcpy(water.matrix.data(), rdram + kCharacterViewProjection, sizeof(water.matrix));
         for (const uint32_t i : {2u, 6u, 10u, 14u})
