@@ -7,6 +7,7 @@
 #include "con_overlay.h"
 #include "con_particles.h"
 #include "con_shadows.h"
+#include "con_widescreen.h"
 #include "con_world.h"
 
 namespace con::graphics
@@ -23,6 +24,7 @@ namespace con
         a.end();
         a.begin("frame");
         graphics::state(a);
+        widescreen::state(a);
         a.end();
         if (!a.loading())
             return;

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "bozo/port.h"
+#include "bozo/state.h"
 
 #include <functional>
 
@@ -17,6 +18,7 @@ namespace con::widescreen
     // 1, or kWide while the picture is 16:9: the screen's width over the 4:3 one's.
     float extent();
 
+    void state(bozo::state::Archive &a);
     void frame(uint8_t *rdram, R5900Context *ctx, Runtime *rt);
     void install(bozo::port::Registry &runtime);
 }
