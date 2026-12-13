@@ -2,8 +2,9 @@
 // BozoEngine's own timing, CoN's overrides native.
 //
 //   con-headless [--frames n] [--elf SLUS_205.65] [--iso image] [--pad-script [n=]file]... [--card-dir dir]
-//                [--report n] [--print] [--quiet] [--no-sound]
+//                [--report n] [--print] [--quiet] [--no-sound] [--drive]
 #include "con_audio.h"
+#include "con_drive.h"
 #include "con_functions.h"
 #include "con_state_options.h"
 #include "con_world.h"
@@ -33,6 +34,7 @@ int main(int argc, char **argv)
     uint64_t report = 500;
     std::string dumpPath;
     uint64_t dumpFrame = 0;
+    bool drive = false;
     for (int k = 1; k < argc; ++k)
     {
         const std::string a = argv[k];
@@ -64,6 +66,8 @@ int main(int argc, char **argv)
             opt.printGameOutput = true;
         else if (a == "--no-sound")
             opt.sound = false;
+        else if (a == "--drive")
+            drive = true;
         else if (a == "--dump-ram")
         {
             const std::string v = value();
@@ -76,7 +80,7 @@ int main(int argc, char **argv)
         else
         {
             std::fprintf(stderr, "usage: con-headless [--frames n] [--elf path] [--iso image] [--pad-script [n=]file]... "
-                                 "[--card-dir dir] [--report n] [--print] [--quiet] [--no-sound] [--dump-ram file@frame] "
+                                 "[--card-dir dir] [--report n] [--print] [--quiet] [--no-sound] [--drive] [--dump-ram file@frame] "
                                  "[--save-state file --save-state-at n] [--load-state file [--load-state-at n]]\n");
             return 2;
         }
@@ -112,7 +116,12 @@ int main(int argc, char **argv)
     }
     con::audio::attach(host.libraries());
     con::addStateSection(host);
-    host.onStateMessage = [](bool, const std::string &message) { std::printf("[state] %s\n", message.c_str()); };
+    con::drive::Session session;
+    host.onStateMessage = [&](bool ok, const std::string &message) {
+        std::printf("[state] %s\n", message.c_str());
+        if (drive)
+            session.stateMessage(ok, message);
+    };
     host.libraries().softDouble = true;
     con::world::setDiscImage(opt.iso);
     std::printf("con-headless: %s, %zu overrides, ELF %s, disc %s\n", port->title, registry.functions().size(),
@@ -149,7 +158,21 @@ int main(int argc, char **argv)
         }
         if (report && (frame + 1) % report == 0 && !opt.quiet)
             state(frame + 1);
+        if (drive)
+            session.frameEnded();
     };
+    if (drive)
+    {
+        session.attach(host, d.runtime().memory.ram());
+        session.status = [&] {
+            const bozo::render::Renderer &r = bozo::render::Renderer::instance();
+            const auto published = r.published();
+            const auto overlay = r.publishedOverlay();
+            return std::string("frame ") + std::to_string(host.framesEnded()) + " batches3d " +
+                   std::to_string(published ? published->batches.size() : 0u) + " batches2d " +
+                   std::to_string(overlay ? overlay->batches.size() : 0u) + " loop " + waiter;
+        };
+    }
     const uint64_t frames = host.run();
     state(frames);
     const bozo::host::FreeStats &s = host.stats();
