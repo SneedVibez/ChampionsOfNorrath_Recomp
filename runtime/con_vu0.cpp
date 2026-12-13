@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <xmmintrin.h>
 
 namespace con::vu0
 {
@@ -71,6 +72,8 @@ namespace con::vu0
 
         void boneMatrix(R5900Context *ctx, Runtime *rt)
         {
+            const unsigned saved = _mm_getcsr();
+            _mm_setcsr(saved | _MM_ROUND_TOWARD_ZERO);
             const uint32_t base = ctx->vi[1];
             const Vec zero = vf(ctx, 0);
             Vec &quat = vf(ctx, 5);
@@ -151,6 +154,7 @@ namespace con::vu0
                 storeFixed(m[W], w, 16.0f);
             }
             std::memcpy(&ctx->vu0_acc, acc.v, sizeof(acc.v));
+            _mm_setcsr(saved);
         }
     }
 
