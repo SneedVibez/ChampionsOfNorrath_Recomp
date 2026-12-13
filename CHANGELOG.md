@@ -30,6 +30,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   (`scripts/con_build.py`, keeping the image as `game/disc.iso`), starts it, checks for updates and installs them; the
   build kit, release and update tools and the release workflow (a draft release on a `v*` tag only), none of them run
   yet for a release.
+- `con-headless --drive`: a run stepped from a script (pad states, frames, memory, save states), and its Python client.
 - CI: CoN's tests, the launcher and the release tools' tests on Linux and Windows.
 
 ### Fixed

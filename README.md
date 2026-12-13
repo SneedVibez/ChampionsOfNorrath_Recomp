@@ -140,6 +140,23 @@ They are never saved.
 `scripts/remote_bozo_build.sh` builds on another x86-64 Linux machine over ssh (`REMOTE_HOST`, default `stallman`) and
 copies the program back.
 
+## Driving a run from a script
+
+`con-headless --drive` steps the game on commands read from its standard input, one a line, and answers each with a
+line starting with `@ ` on its standard output. It is how the test routes play the game.
+
+| Command | Answer | What it does |
+|---|---|---|
+| `pad PLAYER BUTTONS LX LY RX RY` | `ok` | Holds a pad state: button bits in hexadecimal, sticks 0 to 255 (128 is the centre) |
+| `run N` | `frame F` | Runs N game frames |
+| `r ADDRESS LENGTH` | hexadecimal bytes | Reads the EE RAM (hexadecimal address and length) |
+| `w ADDRESS BYTES` | `ok` | Writes hexadecimal bytes to the EE RAM |
+| `save PATH`, `load PATH` | `state ok ...` | A save state, taken or loaded at the next frame end |
+| `stat` | `frame F batches3d N batches2d M loop NAME` | The frame and what the renderer last drew |
+| `quit` | `bye` | Ends the run |
+
+`tools/drive/con_drive.py` is a Python client for it (`Game.run`, `pad`, `press`, `read`, `u32`, `f32`, `save`, `load`).
+
 ## Disc facts
 
 | | |
@@ -162,7 +179,7 @@ copies the program back.
 | `recomp/` | Functions left as stubs for the overrides (`con_stubs.txt`) |
 | `runtime/` | The game's overrides, native graphics list, VU0 programs, sound wiring, texture decoder, native 2D and world drawing |
 | `tests/` | Disc-free tests for texture decoding, water simulation, VU0 bone matrix rounding and release tools |
-| `tools/` | Override list and IOP module image generators, the Python texture decoder (`con_tex.py`) |
+| `tools/` | Override list and IOP module image generators, the Python texture decoder (`con_tex.py`), the drive client (`drive/`) |
 | `launcher/` | The CoN Launcher: disc check, build progress, Play and settings |
 | `scripts/` | Disc extraction, the remote build, `con_build.py`, the build kit, the release packages and their updates |
 | `game/`, `build/` | Created by the steps above, ignored by git: disc files, generated C++, builds |
