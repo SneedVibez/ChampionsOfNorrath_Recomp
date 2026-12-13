@@ -24,9 +24,9 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program, dr
 
 ## Status
 
-**Bring-up. It runs headless, and it draws nothing yet.** With a scripted pad, `con-headless` goes through the start-up
-screens and into levels for 6,000 frames with no fault, which the game's own log shows (`to level intro`, `to level
-kelsel`). There is no window and no picture, and the sound has not been listened to.
+**Bring-up. It draws the game natively, headless and in a window.** With a scripted pad it goes through the start-up
+screens, character creation and the cutscenes into Kelethin and the levels (45 levels warped to and drawn with no
+fault). It has not been played by hand yet, and the sound has not been listened to.
 
 Everything runs native, with no emulated GS, VU or IOP hardware and nothing read from GS, GIF or VIF packets.
 
@@ -35,16 +35,17 @@ Everything runs native, with no emulated GS, VU or IOP hardware and nothing read
 | Disc extraction, both layers | ✅ |
 | EE code recompiled | ✅ |
 | Start-up, memory card, multitap, the front-end, into a hub level | ✅ |
-| VU0 programs as native C++ | ✅ (no reference run to compare against) |
-| The disc's sound modules as native code over native libsd | 🔧 the mixer makes sound from about 18 s in a run; a 222 s capture of the Kelethin route measures -20 to -30 dBFS, no clipping, real stereo and a full spectrum; nobody has listened to it yet |
+| VU0 programs as native C++ | ✅ All 1,536 sampled bone matrices matched PCSX2 in both floating-point and fixed-point form. |
+| The disc's sound modules as native code over native libsd | 🔧 The mixer starts around 18 seconds into the Kelethin route. A 222-second stereo capture measured -20 to -30 dBFS without clipping. The libsd mode and parameter calls (32 and 33) matched PCSX2 for modes 3, 7 and 8. The pinned engine still differs on delay and feedback readback for export 23. Listening checks remain open. |
 | A window held to real time | 🔧 runs at 60 frames a second, into the hub level Kelethin |
 | Frame loop on the PC clock, no vblank pacing | 🔧 frames held to the PC clock; the game's vblank waits are still there |
 | Textures: native decoder reading the disc image's `.TEX` files at run time | 🔧 all 650,820 decode; drawn on the level's geometry |
-| 3D: native meshes | 🔧 level geometry lit by the level's point lights (torch pools on the floors), scenery models and lit, skinned characters with their equipment and particle sprites (torch fire, embers, glows) draw with the game's camera, spark lines and web strands, heat haze, glow halos and weapon trails included, character shadows and environment-mapped surfaces, water tiles and floor decals (blood pools, splats, scorch marks) |
+| 3D: native meshes | 🔧 level geometry lit by the level's point lights (torch pools on the floors), scenery models and lit, skinned characters with their equipment and particle sprites (torch fire, embers, glows) draw with the game's camera, spark lines and web strands, heat haze, glow halos, spell glows (healing shafts, the recall column) and weapon trails included, character shadows and environment-mapped surfaces, water tiles and floor decals (blood pools, splats, scorch marks) |
 | 2D, menus and HUD | 🔧 the game's sprite and font calls drawn natively, menus, dialogs, slider and highlight boxes, cinematic letterbox bars and screen fades show, and the automap (full screen and corner), with its fog of war, markers and icons |
-| Movies | 🔧 decoded by BozoEngine (libmpeg) and shown as the window's backdrop; not exercised yet |
+| Movies | ✅ none needed: the game's cutscenes run in its engine, and its only movie is an online-mode promo |
 | Window | 🔧 runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin; not played by hand yet |
-| Windows build | ⏳ not tried |
+| Widescreen | 🔧 The Video tab's Widescreen option shows more of the world at 16:9 and keeps the HUD centred at 4:3 (`CON_WIDESCREEN=1` headless). Verified in Kelethin in an OpenGL window and across save-state loads. |
+| Windows build | 🔧 CI builds the engine and CoN's tests on Windows (MSYS2 UCRT64); the game itself not built there yet |
 
 ✅ works · 🔧 in progress · ⏳ not reached yet
 
@@ -116,6 +117,8 @@ In the window, F5 saves, F7 loads and F6 picks the slot (BozoEngine's save state
 `--save-state file --save-state-at n` and `--load-state file [--load-state-at n]`; a state loads only into the same build.
 `con-headless --dump-ram file@frame` writes the EE RAM at a frame end: a state saved at frame 9500 of the Kelethin route
 and loaded in a new process, or in the middle of a run, gives the same RAM at frame 10500 as the run that never stopped.
+Loading a state keeps your current widescreen setting. If the aspect changed, the game recalculates the camera's
+clipping planes from the saved field of view.
 
 ## Cheats
 
@@ -126,6 +129,7 @@ They are never saved.
 |---|---|---|
 | Invulnerable | `CON_INVULNERABLE=1` | The game's own god mode (`cheatInvulnerability`): no damage, falls included |
 | Debug pause menu | `CON_DEBUG_MENU=1` | The developers' pause menu (Start+L2+R2): level warp, invulnerability |
+| One-hit kill | `CON_ONE_HIT_KILL=1` | A monster a player hits dies of it (the monsters' common hurt, `msg_hurt__8Creature`) |
 | Infinite mana | `CON_INFINITE_MANA=1` (or `13`: players 1 and 3) | Mana held at its maximum |
 | Gold | `CON_GOLD=<n>` | Added to every player once a game is under way |
 | Experience | `CON_EXPERIENCE=<n>` | Given to every player through the game's own level-ups |
@@ -157,7 +161,7 @@ copies the program back.
 | `bozo/` | The runners (`con_headless.cpp`, `con_window.cpp`) and the texture check (`con_tex_check.cpp`) |
 | `recomp/` | Functions left as stubs for the overrides (`con_stubs.txt`) |
 | `runtime/` | The game's overrides, native graphics list, VU0 programs, sound wiring, texture decoder, native 2D and world drawing |
-| `tests/` | The texture decoder on synthetic cells (`con-textures-tests`) and the release tools' tests, no game data |
+| `tests/` | Disc-free tests for texture decoding, water simulation, VU0 bone matrix rounding and release tools |
 | `tools/` | Override list and IOP module image generators, the Python texture decoder (`con_tex.py`) |
 | `launcher/` | The CoN Launcher: disc check, build progress, Play and settings |
 | `scripts/` | Disc extraction, the remote build, `con_build.py`, the build kit, the release packages and their updates |
