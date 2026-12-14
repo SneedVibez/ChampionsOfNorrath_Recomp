@@ -65,15 +65,18 @@ add_test(NAME con-textures-tests COMMAND con-textures-tests)
 add_executable(con-tex-check EXCLUDE_FROM_ALL bozo/con_tex_check.cpp)
 target_link_libraries(con-tex-check PRIVATE con_textures bozo_libs bozo_render)
 
+set(gen_dir "${CMAKE_BINARY_DIR}/con_gen")
+file(GLOB CON_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/runtime/*.cpp")
+list(REMOVE_ITEM CON_RUNTIME_SOURCES "${CMAKE_SOURCE_DIR}/runtime/con_textures.cpp" "${CMAKE_SOURCE_DIR}/runtime/con_water.cpp")
+set(CON_HEADLESS_SOURCES bozo/con_headless.cpp bozo/con_drive.cpp)
+set(CON_WINDOW_SOURCES bozo/con_window.cpp bozo/con_cheats_tab.cpp)
+
 if(NOT CON_ELF)
     return()
 endif()
 
-set(gen_dir "${CMAKE_BINARY_DIR}/con_gen")
 set(overrides_list "${gen_dir}/con_overrides.txt")
 set(externals "${gen_dir}/con_externals.txt")
-file(GLOB CON_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/runtime/*.cpp")
-list(REMOVE_ITEM CON_RUNTIME_SOURCES "${CMAKE_SOURCE_DIR}/runtime/con_textures.cpp" "${CMAKE_SOURCE_DIR}/runtime/con_water.cpp")
 
 add_custom_command(
     OUTPUT ${overrides_list}
@@ -150,13 +153,13 @@ target_include_directories(con_runtime PUBLIC "${CMAKE_SOURCE_DIR}/runtime" ${ge
 target_link_libraries(con_runtime PUBLIC con_textures con_water bozo_port bozo_render bozo_libs bozo_runtime_core)
 add_dependencies(con_runtime con_generated)
 
-add_executable(con-headless bozo/con_headless.cpp bozo/con_drive.cpp)
+add_executable(con-headless ${CON_HEADLESS_SOURCES})
 target_link_libraries(con-headless PRIVATE con_runtime con_textures con_water con_generated con_iop bozo_host)
 target_compile_definitions(con-headless PRIVATE BOZO_RUN_DEFAULT_ELF="${CON_ELF}")
 
 
 if(CON_WINDOW)
-    add_executable(con bozo/con_window.cpp bozo/con_cheats_tab.cpp)
+    add_executable(con ${CON_WINDOW_SOURCES})
     target_link_libraries(con PRIVATE con_runtime con_textures con_water con_generated con_iop bozo_host bozo_app)
     target_compile_definitions(con PRIVATE BOZO_RUN_DEFAULT_ELF="${CON_ELF}")
     if(WIN32)
