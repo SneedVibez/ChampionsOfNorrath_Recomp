@@ -153,6 +153,8 @@ line starting with `@ ` on its standard output. It is how the test routes play t
 | `w ADDRESS BYTES` | `ok` | Writes hexadecimal bytes to the EE RAM |
 | `save PATH`, `load PATH` | `state ok ...` | A save state, taken or loaded at the next frame end |
 | `stat` | `frame F batches3d N batches2d M loop NAME` | The frame and what the renderer last drew |
+| `dump PATH` | `ok` | Writes the whole EE RAM (32 MB) to a file |
+| `call ADDRESS [ARGUMENT]...` | `result V0 F0` | Calls one of the game's functions at the next frame end: hexadecimal integers, `fNUMBER` floats, `@BYTES` structures passed by address |
 | `quit` | `bye` | Ends the run |
 
 `tools/drive/con_drive.py` is a Python client for it (`Game.run`, `pad`, `press`, `read`, `u32`, `f32`, `save`, `load`).
@@ -179,7 +181,7 @@ line starting with `@ ` on its standard output. It is how the test routes play t
 | `recomp/` | Functions left as stubs for the overrides (`con_stubs.txt`) |
 | `runtime/` | The game's overrides, native graphics list, VU0 programs, sound wiring, texture decoder, native 2D and world drawing |
 | `tests/` | Disc-free tests for texture decoding, water simulation, VU0 bone matrix rounding and release tools |
-| `tools/` | Override list and IOP module image generators, the Python texture decoder (`con_tex.py`), the drive client (`drive/`) |
+| `tools/` | Override list and IOP module image generators, the Python texture decoder (`con_tex.py`), the drive client and the game-state reader (`drive/`) |
 | `launcher/` | The CoN Launcher: disc check, build progress, Play and settings |
 | `scripts/` | Disc extraction, the remote build, `con_build.py`, the build kit, the release packages and their updates |
 | `game/`, `build/` | Created by the steps above, ignored by git: disc files, generated C++, builds |
