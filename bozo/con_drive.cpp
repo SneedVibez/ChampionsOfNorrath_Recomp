@@ -1,7 +1,10 @@
 #include "con_drive.h"
 
+#include "con_guest_call.h"
+
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 
@@ -66,6 +69,21 @@ namespace con::drive
                 return;
             awaitingState_ = false;
             reply(stateText_);
+        }
+        else if (awaitingCall_)
+        {
+            con::guestcall::Result result;
+            awaitingCall_ = false;
+            if (!con::guestcall::take(result))
+                reply("error the call did not run");
+            else if (!result.found)
+                reply("error no function at that address");
+            else
+            {
+                char text[64];
+                std::snprintf(text, sizeof text, "result %x %.9g", result.value, static_cast<double>(result.real));
+                reply(text);
+            }
         }
         else if (remaining_)
         {
@@ -168,6 +186,54 @@ namespace con::drive
                 ram_[address + i / 2] = static_cast<uint8_t>(nibble(bytes[i]) << 4 | nibble(bytes[i + 1]));
             reply("ok");
             return true;
+        }
+        if (name == "dump")
+        {
+            std::string path;
+            std::getline(in >> std::ws, path);
+            std::FILE *file = path.empty() ? nullptr : std::fopen(path.c_str(), "wb");
+            if (!file)
+            {
+                reply("error dump PATH");
+                return true;
+            }
+            const bool written = std::fwrite(ram_, 1, kRamSize, file) == kRamSize;
+            std::fclose(file);
+            reply(written ? "ok" : "error the dump was not written");
+            return true;
+        }
+        if (name == "call")
+        {
+            con::guestcall::Request request;
+            in >> std::hex >> request.address >> std::dec;
+            std::string word;
+            size_t integers = 0, floats = 0;
+            bool valid = request.address != 0;
+            while (valid && in >> word)
+            {
+                if (word[0] == 'f' && floats < request.floats.size())
+                    request.floats[floats++] = std::strtof(word.c_str() + 1, nullptr);
+                else if (word[0] == '@' && integers < request.integers.size() && word.size() % 2 == 1 &&
+                         std::all_of(word.begin() + 1, word.end(), [](char c) { return nibble(c) >= 0; }))
+                {
+                    for (size_t i = 1; i < word.size(); i += 2)
+                        request.blobs[integers].push_back(static_cast<uint8_t>(nibble(word[i]) << 4 | nibble(word[i + 1])));
+                    ++integers;
+                }
+                else if (word[0] != 'f' && word[0] != '@' && integers < request.integers.size() &&
+                         std::all_of(word.begin(), word.end(), [](char c) { return nibble(c) >= 0; }))
+                    request.integers[integers++] = static_cast<uint32_t>(std::stoul(word, nullptr, 16));
+                else
+                    valid = false;
+            }
+            if (!valid)
+            {
+                reply("error call ADDRESS [HEX | @HEXBYTES | fFLOAT]...");
+                return true;
+            }
+            con::guestcall::request(std::move(request));
+            awaitingCall_ = true;
+            return false;
         }
         if (name == "stat")
         {

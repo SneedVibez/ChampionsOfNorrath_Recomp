@@ -34,7 +34,7 @@ namespace con::drive
         uint8_t *ram_ = nullptr;
         std::array<Pad, 4> pads_{};
         uint64_t remaining_ = 0;
-        bool greeted_ = false, awaitingState_ = false, stateDone_ = false;
+        bool greeted_ = false, awaitingState_ = false, stateDone_ = false, awaitingCall_ = false;
         std::string stateText_;
     };
 }
