@@ -407,7 +407,11 @@ class Bot:
                 trail.append((me.x, me.y))
             if len(history) > 8 and math.hypot(me.x - history[-8][0], me.y - history[-8][1]) < 6:
                 stuck += 1
-                spent += self.back_off(trail, waypoints, stuck)
+                if fight and any(o.kind == 'WebTrap' and o.distance(me.x, me.y) < 120 and abs(o.z - me.z) < 55
+                                 for o in snapshot.objects()):
+                    spent += self.escape_web(*(waypoints[0] if waypoints else (x, y)))
+                else:
+                    spent += self.back_off(trail, waypoints, stuck)
                 history.clear()
                 waypoints, planned, lattice = [], -10 ** 9, not lattice
                 continue
@@ -433,6 +437,16 @@ class Bot:
             spent += STEP
         self.release()
         raise Stuck(f'did not reach ({x:.0f}, {y:.0f}) in {limit} frames, at ({self.me().x:.0f}, {self.me().y:.0f})')
+
+    def escape_web(self, x, y):
+        for attempt in range(1, 13):
+            self.steer(x, y, buttons=['CROSS'])
+            self.game.run(9)
+            self.game.pad()
+            self.game.run(9)
+            if self.look().busy():
+                break
+        return attempt * 18
 
     def back_off(self, trail, waypoints, count):
         """Out of a spot where the player no longer moves: back along the way it came, or (every third time) off in a
