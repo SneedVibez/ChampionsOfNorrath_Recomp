@@ -24,9 +24,11 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program, dr
 
 ## Status
 
-**Bring-up. It draws the game natively, headless and in a window.** With a scripted pad it goes through the start-up
-screens, character creation and the cutscenes into Kelethin and the levels (45 levels warped to and drawn with no
-fault). It has not been played by hand yet, and the sound has not been listened to.
+**Bring-up. It draws the game natively, headless and in a window.** With scripted controller input, cheats and
+checkpoint resumes, the [Act I route](#gameplay-checks) reached Gnomehub in Act II. Separate tests loaded all 63
+warp destinations with a live player and 3D draws, exercised one quest sequence in each later act and checked
+independent movement with two to four virtual controllers in Kelethin. A full campaign run, play by hand and
+listening checks remain open.
 
 Everything runs native, with no emulated GS, VU or IOP hardware and nothing read from GS, GIF or VIF packets.
 
@@ -36,7 +38,7 @@ Everything runs native, with no emulated GS, VU or IOP hardware and nothing read
 | EE code recompiled | ✅ |
 | Start-up, memory card, multitap, the front-end, into a hub level | ✅ |
 | VU0 programs as native C++ | ✅ All 1,536 sampled bone matrices matched PCSX2 in both floating-point and fixed-point form. |
-| The disc's sound modules as native code over native libsd | 🔧 The mixer starts around 18 seconds into the Kelethin route. A 222-second stereo capture measured -20 to -30 dBFS without clipping. The libsd mode and parameter calls (32 and 33) matched PCSX2 for modes 3, 7 and 8. The pinned engine still differs on delay and feedback readback for export 23. Listening checks remain open. |
+| The disc's sound modules as native code over native libsd | 🔧 The mixer starts around 18 seconds into the Kelethin route. A 222-second stereo capture measured -20 to -30 dBFS without clipping. The libsd mode and parameter calls (32 and 33) matched PCSX2 for modes 3, 7 and 8. BozoEngine 0.7.63 corrects which reverb modes retain delay and feedback for export 23. Listening checks remain open. |
 | A window held to real time | 🔧 runs at 60 frames a second, into the hub level Kelethin |
 | Frame loop on the PC clock, no vblank pacing | 🔧 frames held to the PC clock; the game's vblank waits are still there |
 | Textures: native decoder reading the disc image's `.TEX` files at run time | 🔧 all 650,820 decode; drawn on the level's geometry |
