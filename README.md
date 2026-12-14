@@ -159,6 +159,41 @@ line starting with `@ ` on its standard output. It is how the test routes play t
 
 `tools/drive/con_drive.py` is a Python client for it (`Game.run`, `pad`, `press`, `read`, `u32`, `f32`, `save`, `load`).
 
+### Gameplay checks
+
+The Python routes use the headless build, the US disc, and `readelf` on PATH. The bot reads the live game state,
+queries the game's route and floor functions, and sends controller input. Keep checkpoints and RAM dumps local.
+Use a fresh directory per build and run Python with assertions enabled.
+
+```sh
+export CON_DRIVE_EXE=build/bozo/con-headless CON_DRIVE_ELF=game/SLUS_205.65 CON_DRIVE_ISO=game/disc.iso
+python3 tools/drive/routes/act1.py build/act1
+python3 tools/drive/routes/act1.py build/act1 --from 20 --to 22 --survey
+```
+
+Act I starts a new character at step 0 and checks for control in Gnomehub with Act II active at step 32. It uses
+Invulnerable and One-hit kill. Each completed step saves a checkpoint. The range is inclusive and `--from N`
+loads the checkpoint for step N-1. Generated layouts and nearby loot can change a run. If a step fails, the route
+saves `failed.state` and reports the frame and position. Use `--survey` to print the quests, exits, triggers and
+characters at the end of a successful run.
+
+```sh
+python3 tools/drive/routes/coop.py build/coop --players 4
+python3 tools/drive/routes/levels.py build/act1/act1_00_new_game.state build/levels --save
+python3 tools/drive/routes/quests.py build/levels
+```
+
+- `coop.py` boots with two, three or four virtual pads. It creates a party and checks that moving each stick moves
+  only the corresponding character in Kelethin.
+- `levels.py` starts each warp destination independently from the Kelethin checkpoint. It checks the destination,
+  live player and 3D draw count after loading. `--save` keeps an arrival checkpoint for each level.
+- `quests.py` uses four of those checkpoints for separate checks in Acts II to V. It accepts a quest in Gnomehub,
+  leaves the island caves for the beach, takes Gol's quest, then breaks the five seals and returns to the Plane of Air.
+  These checks use the same cheats as Act I. They do not establish continuous progression through Acts II to V.
+
+For a shorter run, pass `--levels gnomehub islcaves_rondo elfhub hate3` to `levels.py` or select a subset with
+`--levels` on both commands.
+
 ## Disc facts
 
 | | |
@@ -180,8 +215,8 @@ line starting with `@ ` on its standard output. It is how the test routes play t
 | `bozo/` | The runners (`con_headless.cpp`, `con_window.cpp`) and the texture check (`con_tex_check.cpp`) |
 | `recomp/` | Functions left as stubs for the overrides (`con_stubs.txt`) |
 | `runtime/` | The game's overrides, native graphics list, VU0 programs, sound wiring, texture decoder, native 2D and world drawing |
-| `tests/` | Disc-free tests for texture decoding, water simulation, VU0 bone matrix rounding and release tools |
-| `tools/` | Override list and IOP module image generators, the stand-in for the generated code in a build without the disc (`con_functions_stub.py`), the Python texture decoder (`con_tex.py`), the drive client and the game-state reader (`drive/`) |
+| `tests/` | Disc-free tests for texture decoding, water simulation, VU0 bone matrix rounding, gameplay tooling and release tools |
+| `tools/` | Override list and IOP module image generators, the stand-in for the generated code in a build without the disc (`con_functions_stub.py`), the Python texture decoder (`con_tex.py`), the drive client, game-state reader, bot and gameplay routes (`drive/`) |
 | `launcher/` | The CoN Launcher: disc check, build progress, Play and settings |
 | `scripts/` | Disc extraction, the remote build, `con_build.py`, the build kit, the release packages and their updates |
 | `game/`, `build/` | Created by the steps above, ignored by git: disc files, generated C++, builds |
