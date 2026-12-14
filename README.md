@@ -45,7 +45,7 @@ Everything runs native, with no emulated GS, VU or IOP hardware and nothing read
 | Movies | ✅ none needed: the game's cutscenes run in its engine, and its only movie is an online-mode promo |
 | Window | 🔧 runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin; not played by hand yet |
 | Widescreen | 🔧 The Video tab's Widescreen option shows more of the world at 16:9 and keeps the HUD centred at 4:3 (`CON_WIDESCREEN=1` headless). Verified in Kelethin in an OpenGL window and across save-state loads. |
-| Windows build | 🔧 CI builds the engine and CoN's tests on Windows (MSYS2 UCRT64); the game itself not built there yet |
+| Windows build | 🔧 CI compiles the engine, CoN's tests and every source of the game itself on Windows (MSYS2 UCRT64), the game's against a stand-in for the code generated from the disc. A game cross-built from Linux (llvm-mingw) runs under Wine: `con-headless.exe` reaches Kelethin with the same memory image as the Linux build, and `norrath.exe` plays from start-up through a new game into Kelethin at 60 game frames a second (with BozoEngine changes not yet in a release). Not run on Windows itself yet |
 
 ✅ works · 🔧 in progress · ⏳ not reached yet
 
@@ -77,7 +77,7 @@ builds on a BozoEngine checkout instead. Fixes made for this port that are not s
 
 ## Requirements
 
-- Linux (developed on Arch). Windows is the goal, but not tried yet.
+- Linux (developed on Arch). Windows is the goal: its build runs under Wine, and has not been tried on Windows itself yet.
 - CMake 3.21+, Ninja, Clang or GCC with C++20, Python 3
 - FFmpeg development libraries for BozoEngine's movie decoder (`BOZO_FFMPEG_ROOT` names a folder of them)
 - Your own copy of `SLUS-20565` as a disc image
@@ -181,7 +181,7 @@ line starting with `@ ` on its standard output. It is how the test routes play t
 | `recomp/` | Functions left as stubs for the overrides (`con_stubs.txt`) |
 | `runtime/` | The game's overrides, native graphics list, VU0 programs, sound wiring, texture decoder, native 2D and world drawing |
 | `tests/` | Disc-free tests for texture decoding, water simulation, VU0 bone matrix rounding and release tools |
-| `tools/` | Override list and IOP module image generators, the Python texture decoder (`con_tex.py`), the drive client and the game-state reader (`drive/`) |
+| `tools/` | Override list and IOP module image generators, the stand-in for the generated code in a build without the disc (`con_functions_stub.py`), the Python texture decoder (`con_tex.py`), the drive client and the game-state reader (`drive/`) |
 | `launcher/` | The CoN Launcher: disc check, build progress, Play and settings |
 | `scripts/` | Disc extraction, the remote build, `con_build.py`, the build kit, the release packages and their updates |
 | `game/`, `build/` | Created by the steps above, ignored by git: disc files, generated C++, builds |
