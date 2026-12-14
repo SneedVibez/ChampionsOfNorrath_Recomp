@@ -180,11 +180,9 @@ def faydark3_ruins(bot):
 def ruins_leader(bot):
     bot.enter(bot.find(kind='Trigger', tag=('t', 'cutScene7838'))[0], limit=15000)
     bot.await_flag('sawLeader1')
-    for leader in bot.find(name='orcleader1'):
-        bot.spared.discard(leader.address)
-        if leader.monster:
-            bot.fight(leader)
-    assert not any(o.monster for o in bot.find(name='orcleader1'))
+    bot.spared.update(o.address for o in bot.find(name='orcleader2'))
+    bot.hunt(lambda: not any(o.monster for o in bot.find(name='orcleader1')),
+             match=lambda o: o.name == 'orcleader1', limit=6000)
 
 
 def ruins_plans(bot):

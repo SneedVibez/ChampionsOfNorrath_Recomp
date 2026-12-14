@@ -420,7 +420,7 @@ class Bot:
             while waypoints and math.hypot(waypoints[0][0] - me.x, waypoints[0][1] - me.y) < 36:
                 waypoints.pop(0)
             tx, ty = waypoints[0] if waypoints else (x, y)
-            if math.hypot(tx - me.x, ty - me.y) > 800 and (tx, ty) not in gaps:
+            if len(waypoints) > 1 and math.hypot(tx - me.x, ty - me.y) > 800 and (tx, ty) not in gaps:
                 path = self.ground_path(tx, ty)
                 self.look()
                 if path:
