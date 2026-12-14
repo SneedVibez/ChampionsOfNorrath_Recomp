@@ -37,6 +37,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 ### Fixed
 - Water levels no longer abort (the water simulation is stepped natively).
 - Random maps load (the game's `sqrt` uses its software doubles).
+- Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
+  library does (BozoEngine 0.7.63, which the build now downloads).
 
 ### Known issues
 - Not played by hand yet; the sound has been measured but not listened to.
