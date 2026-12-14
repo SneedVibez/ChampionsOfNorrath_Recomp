@@ -5,6 +5,8 @@
 #
 # Targets: con-headless (no window, BozoEngine's free host); with -DCON_WINDOW=ON con, the game in a window (norrath.exe
 # on Windows: CON is a reserved file name there).
+# Without CON_ELF: the tests, and con_compile_check, which compiles runtime/ and the runners against a stand-in
+# con_functions.h (tools/con_functions_stub.py), so a machine without the disc still compiles every line of them.
 
 set(BOZO_ENGINE_DIR "" CACHE PATH "BozoEngine's source tree (default: the release cmake/bozo_engine.json pins, in BozoEngine/)")
 if(NOT BOZO_ENGINE_DIR OR BOZO_ENGINE_DIR STREQUAL "${CMAKE_SOURCE_DIR}/BozoEngine")
@@ -23,7 +25,7 @@ endif()
 if(CON_ELF AND NOT EXISTS "${CON_ELF}")
     message(FATAL_ERROR "CoN: CON_ELF ${CON_ELF} not found")
 elseif(NOT CON_ELF)
-    message(STATUS "CoN: no CON_ELF, building the engine and CoN's tests only")
+    message(STATUS "CoN: no CON_ELF, building the engine, CoN's tests and con_compile_check (the game's own sources compiled, not linked)")
 endif()
 if(CON_ELF AND NOT CON_IRX_DIR)
     get_filename_component(con_disc "${CON_ELF}" DIRECTORY)
@@ -65,15 +67,37 @@ add_test(NAME con-textures-tests COMMAND con-textures-tests)
 add_executable(con-tex-check EXCLUDE_FROM_ALL bozo/con_tex_check.cpp)
 target_link_libraries(con-tex-check PRIVATE con_textures bozo_libs bozo_render)
 
+set(gen_dir "${CMAKE_BINARY_DIR}/con_gen")
+file(GLOB CON_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/runtime/*.cpp")
+list(REMOVE_ITEM CON_RUNTIME_SOURCES "${CMAKE_SOURCE_DIR}/runtime/con_textures.cpp" "${CMAKE_SOURCE_DIR}/runtime/con_water.cpp")
+set(CON_HEADLESS_SOURCES bozo/con_headless.cpp bozo/con_drive.cpp)
+set(CON_WINDOW_SOURCES bozo/con_window.cpp bozo/con_cheats_tab.cpp)
+
 if(NOT CON_ELF)
+    set(check_sources ${CON_RUNTIME_SOURCES})
+    foreach(source ${CON_HEADLESS_SOURCES} ${CON_WINDOW_SOURCES})
+        list(APPEND check_sources "${CMAKE_SOURCE_DIR}/${source}")
+    endforeach()
+    add_custom_command(
+        OUTPUT ${gen_dir}/con_functions.h
+        COMMAND Python3::Interpreter -I "${CMAKE_SOURCE_DIR}/tools/con_functions_stub.py" ${gen_dir}/con_functions.h ${check_sources}
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/con_functions_stub.py" ${check_sources}
+        COMMENT "Writing the stand-in con_functions.h")
+    add_custom_target(con_functions_stub DEPENDS ${gen_dir}/con_functions.h)
+    add_library(con_compile_check OBJECT ${CON_RUNTIME_SOURCES} ${CON_HEADLESS_SOURCES})
+    target_include_directories(con_compile_check PRIVATE "${CMAKE_SOURCE_DIR}/runtime" ${gen_dir})
+    target_link_libraries(con_compile_check PRIVATE con_textures con_water bozo_port bozo_render bozo_libs bozo_runtime_core bozo_host)
+    target_compile_definitions(con_compile_check PRIVATE BOZO_RUN_DEFAULT_ELF="")
+    add_dependencies(con_compile_check con_functions_stub)
+    if(CON_WINDOW)
+        target_sources(con_compile_check PRIVATE ${CON_WINDOW_SOURCES})
+        target_link_libraries(con_compile_check PRIVATE bozo_app)
+    endif()
     return()
 endif()
 
-set(gen_dir "${CMAKE_BINARY_DIR}/con_gen")
 set(overrides_list "${gen_dir}/con_overrides.txt")
 set(externals "${gen_dir}/con_externals.txt")
-file(GLOB CON_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/runtime/*.cpp")
-list(REMOVE_ITEM CON_RUNTIME_SOURCES "${CMAKE_SOURCE_DIR}/runtime/con_textures.cpp" "${CMAKE_SOURCE_DIR}/runtime/con_water.cpp")
 
 add_custom_command(
     OUTPUT ${overrides_list}
@@ -150,13 +174,13 @@ target_include_directories(con_runtime PUBLIC "${CMAKE_SOURCE_DIR}/runtime" ${ge
 target_link_libraries(con_runtime PUBLIC con_textures con_water bozo_port bozo_render bozo_libs bozo_runtime_core)
 add_dependencies(con_runtime con_generated)
 
-add_executable(con-headless bozo/con_headless.cpp bozo/con_drive.cpp)
+add_executable(con-headless ${CON_HEADLESS_SOURCES})
 target_link_libraries(con-headless PRIVATE con_runtime con_textures con_water con_generated con_iop bozo_host)
 target_compile_definitions(con-headless PRIVATE BOZO_RUN_DEFAULT_ELF="${CON_ELF}")
 
 
 if(CON_WINDOW)
-    add_executable(con bozo/con_window.cpp bozo/con_cheats_tab.cpp)
+    add_executable(con ${CON_WINDOW_SOURCES})
     target_link_libraries(con PRIVATE con_runtime con_textures con_water con_generated con_iop bozo_host bozo_app)
     target_compile_definitions(con PRIVATE BOZO_RUN_DEFAULT_ELF="${CON_ELF}")
     if(WIN32)

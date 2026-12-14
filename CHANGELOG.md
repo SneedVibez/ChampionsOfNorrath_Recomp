@@ -32,7 +32,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   yet for a release.
 - `con-headless --drive`: a run stepped from a script (pad states, frames, memory, save states, calls of the game's
   own functions), its Python client and a reader of the game's state (objects, players, story flags, dialogs).
-- CI: CoN's tests, the launcher and the release tools' tests on Linux and Windows.
+- CI: CoN's tests, the launcher and the release tools' tests on Linux and Windows, and every source of the game
+  itself compiled on both (`con_compile_check`, against a stand-in for the code generated from the disc).
 
 ### Fixed
 - Water levels no longer abort (the water simulation is stepped natively).
@@ -42,5 +43,6 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 
 ### Known issues
 - Not played by hand yet; the sound has been measured but not listened to.
-- The Windows build of the game has not been tried.
+- The Windows build of the game runs under Wine (cross-built with llvm-mingw); it has not been tried on Windows
+  itself.
 - Movies are not exercised.

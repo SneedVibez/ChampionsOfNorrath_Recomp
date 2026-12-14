@@ -20,14 +20,18 @@ jobs:
           msystem: UCRT64
           update: false
           install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-python
-      - name: Ninja (Linux)
+      - name: Ninja and SDL3's video and audio development files (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y -q ninja-build
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev \
+            libgl-dev libgles-dev
       - name: Build and test (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
-          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCON_WINDOW=ON
           cmake --build build/ci -j 4
           ctest --test-dir build/ci --output-on-failure
       - name: Launcher (Windows)
@@ -40,16 +44,12 @@ jobs:
       - name: Build and test (Linux)
         if: runner.os == 'Linux'
         run: |
-          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCON_WINDOW=ON
           cmake --build build/ci -j 4
           ctest --test-dir build/ci --output-on-failure
       - name: Launcher (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
-            libxtst-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev \
-            libgles-dev
           cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/launcher -j 4
           build/launcher/con-launcher --version | grep -qx 'version dev'
