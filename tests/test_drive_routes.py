@@ -91,6 +91,15 @@ class RouteTests(unittest.TestCase):
         self.bot.blockers.append((200, 0, 40))
         self.assertTrue(self.bot.blocked(0, 0, 400, 0, short=60))
 
+    def test_stalled_player_attacks_in_a_web_and_stops_on_dialog(self):
+        self.bot.game = Mock()
+        self.bot.steer = Mock()
+        self.bot.look = Mock(return_value=self.bot.snapshot)
+        self.bot.snapshot.busy.side_effect = [False, True]
+        self.assertEqual(self.bot.escape_web(100, 200), 36)
+        self.assertEqual(self.bot.steer.call_args_list, [call(100, 200, buttons=['CROSS'])] * 2)
+        self.assertEqual(self.bot.game.method_calls, [call.run(9), call.pad(), call.run(9)] * 2)
+
     def test_hunt_retries_spared_enemy_after_others_are_gone(self):
         target = SimpleNamespace(address=42, distance=lambda x, y: 30, z=0)
         self.bot.spared.add(42)
