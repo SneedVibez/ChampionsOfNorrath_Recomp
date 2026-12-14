@@ -13,7 +13,9 @@ DIALOG, DIALOG_OPTIONS_SHOWN, DIALOG_OPTION_COUNT, DIALOG_OPTION, DIALOG_OPTION_
     0x486B80, 0x486B24, 0x486B64, 0x486B34, 0x7D0CA0)
 CUTSCENE, LOADING_SCREEN, LOADING, LEVEL_LOADING = 0x484318, 0x4866CC, 0x486680, 0x484CD4
 POKE_PROMPT, CONTROL_PAUSED, FRAME_NUMBER = 0x4085E0, 0x483F1C, 0x4844A4
-PLOT_ROUTE = 0x17D5C0
+HELP_MESSAGE, HELP_MESSAGES = 0x483F55, 0x483F38
+ROUTE_NODES, ROUTE_NODE_SIZE, ROUTE_NODE_LIMIT, ROUTE_NODE_HEIGHT, ROUTE_NODE_COUNT = 0x438F08, 0x40, 512, 36.0, 0x48655C
+PLOT_ROUTE, FIND_HEIGHT = 0x17D5C0, 0x176378
 YAW_OFFSET = 0x41C2
 
 DEAD, CREATURE, PLAYER, POKEABLE = 0x8, 0x20, 0x40, 0x100000
@@ -61,6 +63,10 @@ class Snapshot:
     def level(self):
         return self.text(LEVEL_NAME)
 
+    def clock(self):
+        """The level's frame count: it restarts when a level starts."""
+        return self.s32(FRAME_NUMBER)
+
     def flags(self):
         out, at, end = {}, GAME_FLAGS, GAME_FLAGS + GAME_FLAGS_SIZE
         while at < end and self.data[at]:
@@ -101,14 +107,35 @@ class Snapshot:
                 options.append(self.text(packet + k * 0x54 + 0x88, 32))
         return {'options': options, 'index': self.s32(DIALOG_OPTION)}
 
+    def route_nodes(self):
+        """The level's route lattice: {index: (x, y, floor z, [linked indices])}, the level's own route points with
+        the links the game follows, made two-way."""
+        out = {}
+        for index in range(min(self.s32(ROUTE_NODE_COUNT), ROUTE_NODE_LIMIT)):
+            address = ROUTE_NODES + index * ROUTE_NODE_SIZE
+            if self.unpack('h', address + 0x3A)[0] != -1:
+                continue
+            x, y, z = self.unpack('3f', address)
+            count = max(0, min(12, self.unpack('h', address + 0x34)[0]))
+            out[index] = (x, y, z - ROUTE_NODE_HEIGHT, [link & 0x7FFF for link in self.unpack('12H', address + 0xC)[:count]])
+        for index, node in out.items():
+            node[3][:] = [link for link in node[3] if link in out and link != index]
+        for index, node in out.items():
+            for link in node[3]:
+                if index not in out[link][3]:
+                    out[link][3].append(index)
+        return out
+
     def busy(self):
-        """Why the player has no control: 'cutscene', 'loading', 'dialog', or ''."""
+        """Why the player has no control: 'cutscene', 'loading', 'dialog', 'message' (a box to confirm), or ''."""
         if self.s8(LOADING_SCREEN) or self.u32(LOADING) or self.u32(LEVEL_LOADING):
             return 'loading'
         if self.s8(CUTSCENE):
             return 'cutscene'
         if self.u32(DIALOG):
             return 'dialog'
+        if self.s8(HELP_MESSAGE) or self.u32(HELP_MESSAGES):
+            return 'message'
         return ''
 
 

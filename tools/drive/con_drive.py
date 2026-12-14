@@ -56,10 +56,10 @@ class Game:
         clamp = lambda v: max(0, min(255, int(round(v))))
         self.command(f'pad {player} {bits:x} {clamp(lx)} {clamp(ly)} {clamp(rx)} {clamp(ry)}')
 
-    def press(self, buttons, frames=6, after=6, **sticks):
-        self.pad(buttons, **sticks)
+    def press(self, buttons, frames=6, after=6, player=0, **sticks):
+        self.pad(buttons, player=player, **sticks)
         self.run(frames)
-        self.pad()
+        self.pad(player=player)
         if after:
             self.run(after)
 

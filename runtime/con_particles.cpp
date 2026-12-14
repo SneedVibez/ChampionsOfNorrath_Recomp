@@ -30,8 +30,8 @@ namespace con::particles
         constexpr float kDistortionNear = 20.0f, kDistortionGuardX = 700.0f, kDistortionGuardY = 300.0f;
         constexpr float kLineNear = 20.0f, kLineGuardX = 1400.0f, kLineGuardY = 1000.0f;
         constexpr uint32_t kView = 0x0037ef00u, kFaceRecords = 0x006ec880u;
-        constexpr int32_t kFaceCount = -0xff8;
-        constexpr uint16_t kRotated = 0x1, kAdditive = 0x2;
+        constexpr int32_t kFaceCount = -0xff8, kGlowTexture = -0x2a88;
+        constexpr uint16_t kRotated = 0x1, kAdditive = 0x2, kBackground = 0x4;
         constexpr size_t kMaxFaceTextures = 256;
         constexpr uint32_t kMainSystem = 0x0037f730u, kViewProjection = 0x0037ef30u, kLifetimes = 0x0037f720u;
         constexpr uint32_t kPages = 0x00780080u, kPageData = 0x00700080u, kTypes = 0x00780300u, kNow = 0x004869f4u;
@@ -408,14 +408,17 @@ namespace con::particles
         void drawSingleParticles(uint8_t *rdram, R5900Context *ctx, Runtime *)
         {
             ctx->pc = getRegU32(ctx, 31);
-            const uint32_t pass = getRegU32(ctx, 4);
-            const int32_t count = int32_t(guest<uint32_t>(rdram, getRegU32(ctx, 28) + uint32_t(kFaceCount)));
+            const bool background = getRegU32(ctx, 4) != 0;
+            const uint32_t gp = getRegU32(ctx, 28);
+            const uint32_t glow = guest<uint32_t>(rdram, gp + uint32_t(kGlowTexture));
+            const int32_t count = int32_t(guest<uint32_t>(rdram, gp + uint32_t(kFaceCount)));
             std::vector<std::pair<uint64_t, size_t>> open;
             for (int32_t i = 0; i < count && i < 0x400; ++i) {
                 const uint32_t record = kFaceRecords + uint32_t(i) * 0x20u;
                 const uint32_t lump = guest<uint32_t>(rdram, record + 0x18);
                 const uint16_t flags = guest<uint16_t>(rdram, record + 0x1e);
-                if (!lump || (flags >> 2 & 1u) != pass)
+                const bool behindFlames = flags == 0 && lump == glow;
+                if (!lump || (behindFlames || (flags & kBackground)) != background)
                     continue;
                 std::memset(rdram + ((record + 0x18) & kRamMask), 0, 4);
                 const auto texture = faceTexture(rdram, lump);
