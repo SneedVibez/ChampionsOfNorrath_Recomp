@@ -105,6 +105,20 @@ class Game:
         if not reply.startswith('state ok'):
             raise RuntimeError(reply)
 
+    def dump(self, path):
+        self.command(f'dump {path}')
+
+    def call(self, address, *arguments):
+        """Calls the game function at `address` at the next frame end: ints go to a0..t3, floats to f12..f15, bytes
+        are copied below the stack and passed by address. Returns (v0, f0)."""
+        words = []
+        for a in arguments:
+            words.append(f'f{a!r}' if isinstance(a, float) else '@' + bytes(a).hex() if isinstance(a, (bytes, bytearray))
+                         else f'{a & 0xffffffff:x}')
+        reply = self.command(f'call {address:x} ' + ' '.join(words)).split()
+        self.frame += 1
+        return int(reply[1], 16), float(reply[2])
+
     def status(self):
         words = self.command('stat').split()
         return {'frame': int(words[1]), 'batches3d': int(words[3]), 'batches2d': int(words[5]),
