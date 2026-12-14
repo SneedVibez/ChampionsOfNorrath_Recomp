@@ -1,6 +1,7 @@
 // CoN's hardware-only output instructions: no consumer exists natively, so they are replaced before they reach MMIO.
 #include "con_characters.h"
 #include "con_cheats.h"
+#include "con_guest_call.h"
 #include "con_overlay.h"
 #include "con_particles.h"
 #include "con_shadows.h"
@@ -168,6 +169,7 @@ namespace con::graphics
             uint32_t clearColour;
             std::memcpy(&clearColour, rdram + ((getRegU32(ctx, 28) - kClearColour) & 0x1ffffffu), 4);
             con::cheats::frame(rdram, ctx, rt);
+            con::guestcall::frame(rdram, ctx, rt);
             con::widescreen::frame(rdram, ctx, rt);
             con::world::endFrame(clearColour);
             con::overlay::endFrame(rdram, ctx);
