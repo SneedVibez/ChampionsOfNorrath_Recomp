@@ -150,7 +150,7 @@ target_include_directories(con_runtime PUBLIC "${CMAKE_SOURCE_DIR}/runtime" ${ge
 target_link_libraries(con_runtime PUBLIC con_textures con_water bozo_port bozo_render bozo_libs bozo_runtime_core)
 add_dependencies(con_runtime con_generated)
 
-add_executable(con-headless bozo/con_headless.cpp)
+add_executable(con-headless bozo/con_headless.cpp bozo/con_drive.cpp)
 target_link_libraries(con-headless PRIVATE con_runtime con_textures con_water con_generated con_iop bozo_host)
 target_compile_definitions(con-headless PRIVATE BOZO_RUN_DEFAULT_ELF="${CON_ELF}")
 
