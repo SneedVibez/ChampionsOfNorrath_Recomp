@@ -39,6 +39,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 
 ### Fixed
 - Fire glows draw behind the flames so the translucent glow no longer dims the bright centre.
+- Levels run smoothly: the placements of a scenery model share one texture instead of each uploading its own.
 - Timed controller presses release the same pad that received the input.
 - Water levels no longer abort (the water simulation is stepped natively).
 - Random maps load (the game's `sqrt` uses its software doubles).
