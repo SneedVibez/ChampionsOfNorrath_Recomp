@@ -42,6 +42,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - Timed controller presses release the same pad that received the input.
 - Water levels no longer abort (the water simulation is stepped natively).
 - The inventory's item pictures, pointer and equipped-item tint draw as they should.
+- The shaded bar behind a menu's choice no longer has two dark lines across it.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
   library does (BozoEngine 0.7.63, which the build now downloads).
