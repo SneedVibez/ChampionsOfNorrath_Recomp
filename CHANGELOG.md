@@ -40,6 +40,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 ### Fixed
 - Fire glows draw behind the flames so the translucent glow no longer dims the bright centre.
 - Timed controller presses release the same pad that received the input.
+- The build accepts sound module paths with a Windows drive letter.
 - Water levels no longer abort (the water simulation is stepped natively).
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
@@ -47,6 +48,5 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 
 ### Known issues
 - Not played by hand yet; the sound has been measured but not listened to.
-- The Windows build of the game runs under Wine (cross-built with llvm-mingw); it has not been tried on Windows
-  itself.
+- The Windows build has been run on one Windows 11 PC only; gamepads and display scaling are not checked there.
 - Movies are not exercised.

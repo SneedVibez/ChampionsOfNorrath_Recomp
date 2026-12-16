@@ -47,7 +47,7 @@ Everything runs native, with no emulated GS, VU or IOP hardware and nothing read
 | Movies | ✅ none needed: the game's cutscenes run in its engine, and its only movie is an online-mode promo |
 | Window | 🔧 runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin; not played by hand yet |
 | Widescreen | 🔧 The Video tab's Widescreen option shows more of the world at 16:9 and keeps the HUD centred at 4:3 (`CON_WIDESCREEN=1` headless). Verified in Kelethin in an OpenGL window and across save-state loads. |
-| Windows build | 🔧 CI compiles the engine, CoN's tests and every source of the game itself on Windows (MSYS2 UCRT64), the game's against a stand-in for the code generated from the disc. A game cross-built from Linux (llvm-mingw) runs under Wine: `con-headless.exe` reaches Kelethin with the same memory image as the Linux build, and `norrath.exe` plays from start-up through a new game into Kelethin at 60 game frames a second (with BozoEngine changes not yet in a release). Not run on Windows itself yet |
+| Windows build | 🔧 CI compiles the engine, CoN's tests and every source of the game itself on Windows (MSYS2 UCRT64), the game's against a stand-in for the code generated from the disc. A game cross-built from Linux (llvm-mingw) runs under Wine: `con-headless.exe` reaches Kelethin with the same memory image as the Linux build, and `norrath.exe` plays from start-up through a new game into Kelethin at 60 game frames a second (with BozoEngine changes not yet in a release). Built from the disc and run on Windows 11 itself (MSYS2 UCRT64, RTX 2060) into Kelethin at 60 game frames a second |
 
 ✅ works · 🔧 in progress · ⏳ not reached yet
 
