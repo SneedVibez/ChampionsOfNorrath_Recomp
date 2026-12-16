@@ -20,7 +20,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - Effects drawn natively: particle sprites, line particles, face sprites, weapon trails, spark lines and web strands,
   heat haze, screen fades and flashes, the level's clear colour.
 - 2D drawn natively: the game's sprites and font, menus, dialogs, the HUD, untextured boxes and the automap (full
-  screen and corner) with its fog of war, markers and icons.
+  screen and corner), each tile with the row and turn the game gives it, with its fog of war, markers and icons.
 - Movies decoded by BozoEngine and shown as the window's backdrop (not exercised yet).
 - Save states: F5 saves, F7 loads and F6 picks the slot in the window; `--save-state`, `--load-state` and `--dump-ram`
   on the runners.
