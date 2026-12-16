@@ -32,6 +32,7 @@ namespace con::world
         constexpr uint32_t kLevelName = 0x0037f988u, kViewProjection = 0x0037ef30u, kCharacterViewProjection = 0x0037efb0u;
         constexpr uint32_t kView = 0x0037ef00u, kScrollingEnvironment = 0x4;
         constexpr int32_t kLevelOptions = -0x3530, kTick = -0x354c;
+        constexpr uint32_t kFrameWeight = 0x35c8;
         constexpr float kScreenTerm = 0.07f, kGsOffset = 2048.0f;
         constexpr int32_t kWaterTexture = -0x3850, kWaterColour = -0x389c, kWaterFix = -0x38a4, kWaterScale = -0x3894;
         constexpr int32_t kWaterColour2 = -0x3898, kWaterFix2 = -0x38a0, kWaterScale2 = -0x3890, kWaterStep = -0x79a0;
@@ -657,7 +658,12 @@ namespace con::world
     void endFrame(const uint8_t *rdram, const R5900Context *ctx, uint32_t clearColour)
     {
         ++g_frames;
-        if (g_queue.empty() && g_water.empty() && !(clearColour & 0x00ffffffu) && !g_published && !con::characters::pending() && !con::particles::pending() && !con::shadows::pending() && !con::decals::pending())
+        // doSuperSample (0x18fe00): the finished frame goes over the last one shown at this weight of 128, 128 and up being
+        // all of it. engineSetBlur lowers it (0 as the inventory opens and closes) and every frame adds 3: the view fades to
+        // the black the inventory is loaded on, and the next one fades in.
+        const int32_t weight = std::clamp(guest<int32_t>(rdram, getRegU32(ctx, 28) - kFrameWeight), 0, 128);
+        const bool blended = weight < 128;
+        if (!blended && g_queue.empty() && g_water.empty() && !(clearColour & 0x00ffffffu) && !g_published && !con::characters::pending() && !con::particles::pending() && !con::shadows::pending() && !con::decals::pending())
             return;
         auto &renderer = bozo::render::Renderer::instance();
         bozo::render::Screen screen;
@@ -718,8 +724,31 @@ namespace con::world
             }
         }
         con::particles::submit();
+        if (blended) {
+            // The previous frame is the 3D one: the 2D goes into it too, to hold and fade with the rest.
+            con::overlay::submitForeground(rdram, ctx);
+            static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            bozo::render::Material material;
+            material.fromFrame = 1;
+            material.source = bozo::render::Material::kPreviousFrame;
+            material.nearest = true;
+            material.blend = bozo::render::Material::Blend::Alpha;
+            material.depthTest = false;
+            material.depthWrite = false;
+            const auto corner = [&](float u, float v) {
+                bozo::render::Vertex vertex;
+                vertex.x = (u * 2.0f - 1.0f) * 640.0f * extent;
+                vertex.y = (v * 2.0f - 1.0f) * 224.0f;
+                vertex.u = u;
+                vertex.v = v;
+                vertex.rgba = uint32_t(128 - weight) << 24 | 0x00808080u;
+                return vertex;
+            };
+            const bozo::render::Vertex quad[6] = {corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 0), corner(1, 1), corner(0, 1)};
+            renderer.draw(material, kIdentity, quad, 6u);
+        }
         renderer.endFrame();
-        g_published = !g_queue.empty() || !g_water.empty() || con::characters::pending() || con::particles::pending() || con::shadows::pending() || con::decals::pending();
+        g_published = blended || !g_queue.empty() || !g_water.empty() || con::characters::pending() || con::particles::pending() || con::shadows::pending() || con::decals::pending();
         con::characters::clear();
         con::particles::clear();
         con::shadows::clear();

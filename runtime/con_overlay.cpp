@@ -259,7 +259,8 @@ namespace con::overlay
     namespace
     {
         // The present pass multiplies the frame by the screen colour (0x80 is unchanged): fades to black and flashes.
-        void fade(const uint8_t *rdram, const R5900Context *ctx)
+        // Into the open 3D frame (inFrame) or over the overlay.
+        void fade(const uint8_t *rdram, const R5900Context *ctx, bool inFrame)
         {
             float level = 0.0f;
             for (const int32_t offset : {kScreenRed, kScreenGreen, kScreenBlue})
@@ -288,8 +289,20 @@ namespace con::overlay
             const float margin = 320.0f * (con::widescreen::extent() - 1.0f), left = -margin, right = 640.0f + margin;
             const bozo::render::Vertex quad[6] = {corner(left, 0), corner(right, 0), corner(left, 448),
                                                   corner(right, 0), corner(right, 448), corner(left, 448)};
-            bozo::render::Renderer::instance().drawOverlay(material, quad, 6u, nullptr);
+            if (!inFrame) {
+                bozo::render::Renderer::instance().drawOverlay(material, quad, 6u, nullptr);
+                return;
+            }
+            static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            bozo::render::Vertex framed[6];
+            for (size_t n = 0; n < 6; ++n) {
+                framed[n] = quad[n];
+                framed[n].x = (quad[n].x - kOriginX - 320.0f) * 2.0f;
+                framed[n].y = quad[n].y - kOriginY - 224.0f;
+            }
+            bozo::render::Renderer::instance().draw(material, kIdentity, framed, 6u);
         }
+        bool g_faded = false; // the screen's tint is in this frame's 3D already
     }
 
     namespace
@@ -313,27 +326,42 @@ namespace con::overlay
         }
     }
 
-    void submitBackground(const uint8_t *rdram, const R5900Context *ctx)
+    namespace
     {
-        if (int32_t(gpWord(rdram, ctx, kDisplayBlank)) > 0)
-            return;
-        static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-        // Last queued, first drawn, as in endFrame.
-        for (auto pending = g_pending.rbegin(); pending != g_pending.rend(); ++pending) {
-            if (pending->layer > 0)
-                continue;
-            for (auto &vertex : pending->vertices) {
-                // The 3D frame's screen: 1280 x 448 around its middle.
-                vertex.x = (vertex.x - kOriginX - 320.0f) * 2.0f;
-                vertex.y = vertex.y - kOriginY - 224.0f;
-                // directColour is read there, not in drawOverlay: the colour rectangleDraw halved, whole again.
-                if (!pending->texture)
-                    vertex.rgba = (vertex.rgba & 0xff000000u) | (vertex.rgba & 0x007f7f7fu) << 1;
+        void submitLayers(const uint8_t *rdram, const R5900Context *ctx, bool background)
+        {
+            if (int32_t(gpWord(rdram, ctx, kDisplayBlank)) > 0)
+                return;
+            static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            // Last queued, first drawn, and by layer, as in endFrame.
+            std::vector<Pending *> order;
+            for (auto pending = g_pending.rbegin(); pending != g_pending.rend(); ++pending)
+                if (!background || pending->layer <= 0)
+                    order.push_back(&*pending);
+            if (!background)
+                std::stable_sort(order.begin(), order.end(), [](const Pending *a, const Pending *b) { return a->layer < b->layer; });
+            for (Pending *pending : order) {
+                for (auto &vertex : pending->vertices) {
+                    // The 3D frame's screen: 1280 x 448 around its middle.
+                    vertex.x = (vertex.x - kOriginX - 320.0f) * 2.0f;
+                    vertex.y = vertex.y - kOriginY - 224.0f;
+                    // directColour is read there, not in drawOverlay: the colour rectangleDraw halved, whole again.
+                    if (!pending->texture)
+                        vertex.rgba = (vertex.rgba & 0xff000000u) | (vertex.rgba & 0x007f7f7fu) << 1;
+                }
+                bozo::render::Renderer::instance().draw(materialOf(*pending), kIdentity, pending->vertices.data(),
+                                                        uint32_t(pending->vertices.size()), pending->texture);
             }
-            bozo::render::Renderer::instance().draw(materialOf(*pending), kIdentity, pending->vertices.data(),
-                                                    uint32_t(pending->vertices.size()), pending->texture);
+            std::erase_if(g_pending, [background](const Pending &pending) { return !background || pending.layer <= 0; });
         }
-        std::erase_if(g_pending, [](const Pending &pending) { return pending.layer <= 0; });
+    }
+
+    void submitBackground(const uint8_t *rdram, const R5900Context *ctx) { submitLayers(rdram, ctx, true); }
+    void submitForeground(const uint8_t *rdram, const R5900Context *ctx)
+    {
+        submitLayers(rdram, ctx, false);
+        fade(rdram, ctx, true);
+        g_faded = true;
     }
 
     void endFrame(const uint8_t *rdram, const R5900Context *ctx)
@@ -349,7 +377,9 @@ namespace con::overlay
             }
         }
         g_pending.clear();
-        fade(rdram, ctx);
+        if (!g_faded)
+            fade(rdram, ctx, false);
+        g_faded = false;
         bozo::render::Screen screen;
         const float extent = con::widescreen::extent();
         screen.originX = kOriginX - 320.0f * (extent - 1.0f);
