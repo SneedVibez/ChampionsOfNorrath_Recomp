@@ -42,6 +42,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - Timed controller presses release the same pad that received the input.
 - Water levels no longer abort (the water simulation is stepped natively).
 - Opening and closing the inventory fades to black and back, as on the console, instead of flashing the fog's colour.
+- The camera's zoom blurs, and cutscenes go black between scenes while their textures load, as on the console; the HUD and
+  map no longer flicker as a fade or a zoom starts and ends.
 - The inventory's character shows: layer 0's 2D draws behind the 3D models.
 - The inventory's item pictures, pointer and equipped-item tint draw as they should.
 - Random maps load (the game's `sqrt` uses its software doubles).
