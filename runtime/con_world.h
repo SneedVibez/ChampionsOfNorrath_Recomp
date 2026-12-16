@@ -10,6 +10,8 @@
 namespace con::world
 {
     void setDiscImage(const std::string &path);
+    // Whether a piece of the level has been drawn this frame.
+    bool levelQueued();
     void drawChunk(const uint8_t *rdram, const R5900Context *ctx);
     void drawModel(const uint8_t *rdram, const R5900Context *ctx);
     void drawWater(const uint8_t *rdram, const R5900Context *ctx);

@@ -340,7 +340,9 @@ namespace con::characters
         const uint32_t stack = getRegU32(ctx, 29);
         std::memcpy(parent.matrix.data(), rdram + ((stack + 0x20u) & kRamMask), sizeof(parent.matrix));
         parent.options = guest<uint32_t>(rdram, getRegU32(ctx, 28) + uint32_t(kModelOptions));
-        parent.background = guest<int32_t>(rdram, stack + 0x70u) == 0;
+        // The game draws a layer last submitted first: the sky, submitted after the level, is behind it; an object submitted
+        // before the level is drawn over it, and one that blends (a save point's stone) needs the level there.
+        parent.background = guest<int32_t>(rdram, stack + 0x70u) == 0 && con::world::levelQueued();
         for (const uint32_t i : {2u, 6u, 10u, 14u})
             parent.matrix[i] *= kCharacterDepth;
         parent.lights = con::lights::forCharacter(rdram, getRegU32(ctx, 28),

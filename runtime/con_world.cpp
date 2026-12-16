@@ -363,6 +363,7 @@ namespace con::world
     }
 
     void setDiscImage(const std::string &path) { g_discImage = path; }
+    bool levelQueued() { return !g_queue.empty(); }
 
     namespace
     {
