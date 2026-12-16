@@ -16,6 +16,9 @@ namespace con::overlay
     };
 
     void install(bozo::port::Registry &runtime);
+    // Layer 0's 2D, drawn into the open 3D frame: the game draws it before its models (the inventory's arch behind the
+    // character). Without a 3D frame it stays in the overlay.
+    void submitBackground(const uint8_t *rdram, const R5900Context *ctx);
     void endFrame(const uint8_t *rdram, const R5900Context *ctx);
     // A game texture (its in-memory lump) decoded for the renderer, cached by its contents.
     std::shared_ptr<const bozo::render::Texture> texture(const uint8_t *rdram, const R5900Context *ctx, uint32_t address);

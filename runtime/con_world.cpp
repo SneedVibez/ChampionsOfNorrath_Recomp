@@ -4,6 +4,7 @@
 #include "con_characters.h"
 #include "con_decals.h"
 #include "con_lights.h"
+#include "con_overlay.h"
 #include "con_particles.h"
 #include "con_shadows.h"
 #include "con_textures.h"
@@ -653,7 +654,7 @@ namespace con::world
         g_queue.push_back(std::move(queued));
     }
 
-    void endFrame(uint32_t clearColour)
+    void endFrame(const uint8_t *rdram, const R5900Context *ctx, uint32_t clearColour)
     {
         ++g_frames;
         if (g_queue.empty() && g_water.empty() && !(clearColour & 0x00ffffffu) && !g_published && !con::characters::pending() && !con::particles::pending() && !con::shadows::pending() && !con::decals::pending())
@@ -687,6 +688,7 @@ namespace con::world
                                                   corner(side, -224), corner(side, 224), corner(-side, 224)};
             renderer.draw(material, kIdentity, quad, 6u);
         }
+        con::overlay::submitBackground(rdram, ctx);
         con::characters::submit(true);
         for (const bool late : {false, true}) {
             for (const Queued &queued : g_queue)

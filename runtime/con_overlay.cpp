@@ -292,6 +292,50 @@ namespace con::overlay
         }
     }
 
+    namespace
+    {
+        bozo::render::Material materialOf(const Pending &pending)
+        {
+            bozo::render::Material material;
+            material.blend = bozo::render::Material::Blend::Alpha;
+            if (pending.texture) {
+                material.tex0 = pending.texture->key;
+                material.alphaTest = true;
+                material.alphaRef = 1;
+            } else {
+                material.textured = false;
+                material.directColour = true;
+            }
+            material.depthTest = false;
+            material.depthWrite = false;
+            material.clampU = material.clampV = true;
+            return material;
+        }
+    }
+
+    void submitBackground(const uint8_t *rdram, const R5900Context *ctx)
+    {
+        if (int32_t(gpWord(rdram, ctx, kDisplayBlank)) > 0)
+            return;
+        static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        // Last queued, first drawn, as in endFrame.
+        for (auto pending = g_pending.rbegin(); pending != g_pending.rend(); ++pending) {
+            if (pending->layer > 0)
+                continue;
+            for (auto &vertex : pending->vertices) {
+                // The 3D frame's screen: 1280 x 448 around its middle.
+                vertex.x = (vertex.x - kOriginX - 320.0f) * 2.0f;
+                vertex.y = vertex.y - kOriginY - 224.0f;
+                // directColour is read there, not in drawOverlay: the colour rectangleDraw halved, whole again.
+                if (!pending->texture)
+                    vertex.rgba = (vertex.rgba & 0xff000000u) | (vertex.rgba & 0x007f7f7fu) << 1;
+            }
+            bozo::render::Renderer::instance().draw(materialOf(*pending), kIdentity, pending->vertices.data(),
+                                                    uint32_t(pending->vertices.size()), pending->texture);
+        }
+        std::erase_if(g_pending, [](const Pending &pending) { return pending.layer <= 0; });
+    }
+
     void endFrame(const uint8_t *rdram, const R5900Context *ctx)
     {
         auto &renderer = bozo::render::Renderer::instance();
@@ -300,19 +344,7 @@ namespace con::overlay
             std::reverse(g_pending.begin(), g_pending.end());
             std::stable_sort(g_pending.begin(), g_pending.end(), [](const Pending &a, const Pending &b) { return a.layer < b.layer; });
             for (const Pending &pending : g_pending) {
-                bozo::render::Material material;
-                material.blend = bozo::render::Material::Blend::Alpha;
-                if (pending.texture) {
-                    material.tex0 = pending.texture->key;
-                    material.alphaTest = true;
-                    material.alphaRef = 1;
-                } else {
-                    material.textured = false;
-                    material.directColour = true;
-                }
-                material.depthTest = false;
-                material.depthWrite = false;
-                material.clampU = material.clampV = true;
+                const bozo::render::Material material = materialOf(pending);
                 renderer.drawOverlay(material, pending.vertices.data(), uint32_t(pending.vertices.size()), pending.texture);
             }
         }
