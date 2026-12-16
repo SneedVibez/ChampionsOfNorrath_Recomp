@@ -38,6 +38,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   itself compiled on both (`con_compile_check`, against a stand-in for the code generated from the disc).
 
 ### Fixed
+- Save points and portals no longer look see-through from a distance: they draw over the level, not before it.
 - Fire glows draw behind the flames so the translucent glow no longer dims the bright centre.
 - Timed controller presses release the same pad that received the input.
 - Water levels no longer abort (the water simulation is stepped natively).
