@@ -31,7 +31,8 @@ independent movement with two to four virtual controllers in Kelethin. A full ca
 listening checks remain open.
 
 Everything runs native, with no emulated GS, VU or IOP hardware and nothing read from GS, GIF or VIF packets.
-The sky, the level and its objects draw in the game's own order.
+The sky, the level and its objects draw in the game's own order, and what lies past the far end of its depth range is
+left out, as on the console.
 
 | Layer | State |
 |---|---|
