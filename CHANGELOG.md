@@ -41,6 +41,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - Fire glows draw behind the flames so the translucent glow no longer dims the bright centre.
 - Timed controller presses release the same pad that received the input.
 - Water levels no longer abort (the water simulation is stepped natively).
+- Opening and closing the inventory fades to black and back, as on the console, instead of flashing the fog's colour.
 - The inventory's character shows: layer 0's 2D draws behind the 3D models.
 - The inventory's item pictures, pointer and equipped-item tint draw as they should.
 - Random maps load (the game's `sqrt` uses its software doubles).
