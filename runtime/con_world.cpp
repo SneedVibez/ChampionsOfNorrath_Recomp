@@ -273,6 +273,34 @@ namespace con::world
         std::unique_ptr<con::textures::Level> g_level;
         bool g_published = false;
         std::unordered_map<uint32_t, std::unique_ptr<Mesh>> g_meshes;
+
+        struct ModelTexture
+        {
+            std::shared_ptr<const bozo::render::Texture> texture;
+            bozo::render::Material material;
+        };
+        std::unordered_map<uint64_t, ModelTexture> g_modelTextures;
+
+        // One copy for every placement of a model (a level's trees): the renderer uploads a key again whenever it is handed
+        // another object for it, so a copy per placement was sent to the GPU for every draw.
+        const ModelTexture *modelTexture(const uint8_t *rdram, uint32_t vif, uint32_t tex)
+        {
+            const uint64_t alpha = guest<uint64_t>(rdram, vif + 0x18);
+            const uint64_t key = con::textures::lumpKey(rdram, tex) ^ alpha * 0x9e3779b97f4a7c15ull ^ 0x4d4f444500000000ull;
+            if (const auto found = g_modelTextures.find(key); found != g_modelTextures.end())
+                return &found->second;
+            bozo::render::Texture source;
+            if (!con::textures::decodeLump(rdram, tex, source) || !source.width || !source.height)
+                return nullptr;
+            ModelTexture made;
+            auto texture = std::make_shared<bozo::render::Texture>(std::move(source));
+            con::textures::modelBlend(alpha, *texture, made.material);
+            texture->key = key;
+            texture->version = 1;
+            made.material.tex0 = key;
+            made.texture = std::move(texture);
+            return &(g_modelTextures[key] = std::move(made));
+        }
         std::vector<Queued> g_queue;
 
         void followLevel(const uint8_t *rdram)
@@ -282,6 +310,7 @@ namespace con::world
                 return;
             g_levelName = name;
             g_meshes.clear();
+            g_modelTextures.clear();
             g_queue.clear();
             g_level.reset();
             if (g_discImage.empty() || g_levelName.empty())
@@ -578,18 +607,15 @@ namespace con::world
         const std::array<int32_t, 3> translation{chunk.tx, chunk.ty, chunk.tz};
         if (!slot || slot->translation != translation) {
             slot.reset();
-            bozo::render::Texture source;
-            if (!con::textures::decodeLump(rdram, tex, source) || !source.width || !source.height)
+            const ModelTexture *shared = modelTexture(rdram, vif, tex);
+            if (!shared)
                 return;
             auto mesh = std::make_unique<Mesh>();
-            auto texture = std::make_shared<bozo::render::Texture>(std::move(source));
-            con::textures::modelBlend(guest<uint64_t>(rdram, vif + 0x18), *texture, mesh->material);
-            texture->key = 0x4d4f444500000000ull | vif;
-            texture->version = 1;
+            const auto texture = shared->texture;
+            mesh->material = shared->material;
             mesh->texture = texture;
             mesh->translation = translation;
             mesh->late = guest<uint16_t>(rdram, vif + 0x10) & 0x08;
-            mesh->material.tex0 = texture->key;
             const float x0 = float(chunk.tx) * 0.25f, y0 = float(chunk.ty) * 0.25f, z0 = float(chunk.tz) * 0.25f;
             const Placement place = [&](int16_t x, int16_t y, int16_t z, bozo::render::Vertex &v) {
                 const float lx = float(x) / 16.0f, ly = float(y) / 16.0f;
@@ -731,6 +757,7 @@ namespace con::world
         g_levelName.clear();
         g_level.reset();
         g_meshes.clear();
+        g_modelTextures.clear();
         g_queue.clear();
         g_water.clear();
         g_waterTextures.clear();
