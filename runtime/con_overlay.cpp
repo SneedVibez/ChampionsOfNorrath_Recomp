@@ -160,7 +160,9 @@ namespace con::overlay
         {
             const float x0 = float(int32_t(getRegU32(ctx, 4))), y0 = float(int32_t(getRegU32(ctx, 5)));
             const float x1 = float(int32_t(getRegU32(ctx, 6))), y1 = float(int32_t(getRegU32(ctx, 7)));
-            drawQuad(g_pending, nullptr, int32_t(getRegU32(ctx, 8)), Clip{}, x0, y0, x1, y1, 0, 0, 0, 0, getRegU32(ctx, 9));
+            // Untextured: the GS takes the colour as it is, while drawOverlay doubles one (0x80 its neutral), as for a texture.
+            const uint32_t given = getRegU32(ctx, 9), colour = (given & 0xff000000u) | ((given >> 1) & 0x007f7f7fu);
+            drawQuad(g_pending, nullptr, int32_t(getRegU32(ctx, 8)), Clip{}, x0, y0, x1, y1, 0, 0, 0, 0, colour);
             ctx->pc = getRegU32(ctx, 31);
         }
 
