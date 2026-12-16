@@ -59,12 +59,13 @@ namespace con::overlay
                             &stacked[size_t(y / 2 + (y & 1) * field) * texture.width], texture.width * 4u);
         }
 
-        std::shared_ptr<const bozo::render::Texture> lookUp(const uint8_t *rdram, const R5900Context *ctx, uint32_t address)
+        std::shared_ptr<const bozo::render::Texture> lookUp(const uint8_t *rdram, const R5900Context *ctx, uint32_t address,
+                                                           bool byField = true)
         {
             address &= 0x1ffffffu;
             uint16_t flags;
             std::memcpy(&flags, rdram + address + 8, 2);
-            const bool interleave = (flags & kStoredAsFields) &&
+            const bool interleave = byField && (flags & kStoredAsFields) &&
                                     ((gpWord(rdram, ctx, kFieldMode) & 0xff) || gpWord(rdram, ctx, kFullHeightMode));
             const uint64_t key = con::textures::lumpKey(rdram, address) ^ uint64_t(interleave);
             if (const auto found = g_textures.find(key); found != g_textures.end())
@@ -146,7 +147,8 @@ namespace con::overlay
 
         void textureDrawFloat(uint8_t *rdram, R5900Context *ctx, Runtime *)
         {
-            if (const auto texture = lookUp(rdram, ctx, getRegU32(ctx, 4))) {
+            // The game draws the whole picture here, whatever its flags say (the inventory's pointer).
+            if (const auto texture = lookUp(rdram, ctx, getRegU32(ctx, 4), false)) {
                 const float x = ctx->f[12], y = ctx->f[13];
                 drawQuad(g_pending, texture, int32_t(getRegU32(ctx, 5)), Clip{}, x, y, x + float(texture->width) * ctx->f[14],
                          y + float(texture->height) * ctx->f[15], 0, 0, 1, 1, getRegU32(ctx, 6));
