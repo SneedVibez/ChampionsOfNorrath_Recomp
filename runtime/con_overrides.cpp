@@ -1,5 +1,6 @@
 #include "con_cheats.h"
 #include "con_decals.h"
+#include "con_memcard.h"
 #include "con_particles.h"
 #include "con_water.h"
 #include "con_widescreen.h"
@@ -98,6 +99,7 @@ namespace
         con::particles::install(runtime);
         con::decals::install(runtime);
         con::cheats::install(runtime);
+        con::memcard::install(runtime);
         con::widescreen::install(runtime);
         runtime.registerFunction(kWaterStep, &waterStep);
         runtime.registerFunction(kInitVif, &returnVoid);
