@@ -54,6 +54,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - Saving works: the game takes any memory card descriptor but 0 as an error, and the first file now gets 0.
 - Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
   library does (BozoEngine 0.7.63, which the build now downloads).
+- The music no longer skips a few milliseconds every 2.8 seconds or wavers in pitch: the disc is read while the game
+  runs on, and the game's field lasts as long as its frame.
 
 ### Known issues
 - Not played by hand yet; the sound has been measured but not listened to.

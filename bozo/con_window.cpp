@@ -185,6 +185,9 @@ int main(int argc, char **argv)
     con::addStateSection(host);
     host.onStateMessage = [](bool, const std::string &message) { bozo::app::notify(message); };
     host.libraries().softDouble = true;
+    // The drive reads while the game runs on, as the console's does. Charged to the caller instead, each refill of the
+    // music's stream (75 sectors, every 2.8 s) leapt the EE clock 29 ms, and the leap's surplus sound was cut.
+    host.libraries().cd.timedCompletion = true;
     bozo::app::DevicePad pad;
     bool scripted = !opt.padScript.empty();
     for (const std::string &script : opt.playerScripts)

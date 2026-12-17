@@ -10,6 +10,7 @@
 
 #include "bozo/app/frame_pacer.h"
 #include "bozo/context.h"
+#include "bozo/ee/kernel.h"
 #include "bozo/port.h"
 #include "bozo/state.h"
 
@@ -157,26 +158,38 @@ namespace con::graphics
 
         bozo::app::FramePacer g_pacer;
         uint64_t g_frameEndCycle = 0;
-        uint64_t g_clockDebt = 0;
+        int64_t g_clockDebt = 0; // the EE clock's lead over real time in cycles (negative: its lag)
 
-        // A frame whose vblank waits accounted more than its real time leaves the EE ahead: repaid from later frames, or
-        // the EE clock, and the sound made on it, would run fast.
+        // The field the game's vblank waits last is the one the frames are held to: the display's when it is NTSC's
+        // (59.94 Hz), 1/60 s otherwise. NTSC's field with frames of 1/60 s accounted 0.1 % more than every frame took:
+        // 48,048 samples a second made for 48,000 played, the surplus squeezed out of some frames and not others.
+        void matchField(Runtime *rt)
+        {
+            const uint32_t displayUs = bozo::app::FramePacer::displayPeriodUs().load(std::memory_order_relaxed);
+            const bool ntsc = displayUs >= 16675u && displayUs <= 16700u;
+            const uint32_t numerator = ntsc ? 60000u : 60u, denominator = ntsc ? 1001u : 1u;
+            auto &kernel = bozo::port::kernel(rt);
+            if (kernel.field() != bozo::port::kEeClockHz * denominator / numerator)
+                kernel.fieldRate(numerator, denominator);
+        }
+
+        // The EE clock held to real time in whole fields: a lag shorter than a field is kept until it is one. Charged
+        // as it came, it left every later frame starting that far into its field, and one starting near the end of it
+        // missed its vblank and took two. A lead (waits longer than the frame) is repaid out of the next lag.
         void holdToRealTime(R5900Context *ctx, Runtime *rt)
         {
             g_pacer.setCap(60u);
             g_pacer.setPaced(true);
-            const uint64_t real = static_cast<uint64_t>(g_pacer.frameEnd() * static_cast<double>(bozo::port::kEeClockHz));
-            const uint64_t accounted = bozo::port::now(rt) - g_frameEndCycle;
-            if (accounted > real)
-                g_clockDebt += accounted - real;
-            else
+            const auto real = static_cast<int64_t>(g_pacer.frameEnd() * static_cast<double>(bozo::port::kEeClockHz));
+            matchField(rt);
+            const auto field = static_cast<int64_t>(bozo::port::kernel(rt).field());
+            const auto accounted = static_cast<int64_t>(bozo::port::now(rt) - g_frameEndCycle);
+            g_clockDebt = std::min(g_clockDebt + accounted - real, 2 * field);
+            if (g_clockDebt <= -field)
             {
-                uint64_t charge = real - accounted;
-                const uint64_t repaid = std::min(charge, g_clockDebt);
-                g_clockDebt -= repaid;
-                charge -= repaid;
-                if (charge)
-                    bozo::port::accountCycles(rt, ctx, charge);
+                const int64_t charge = -g_clockDebt / field * field;
+                g_clockDebt += charge;
+                bozo::port::accountCycles(rt, ctx, static_cast<uint64_t>(charge));
             }
         }
 
