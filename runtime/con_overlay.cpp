@@ -59,12 +59,13 @@ namespace con::overlay
                             &stacked[size_t(y / 2 + (y & 1) * field) * texture.width], texture.width * 4u);
         }
 
-        std::shared_ptr<const bozo::render::Texture> lookUp(const uint8_t *rdram, const R5900Context *ctx, uint32_t address)
+        std::shared_ptr<const bozo::render::Texture> lookUp(const uint8_t *rdram, const R5900Context *ctx, uint32_t address,
+                                                           bool byField = true)
         {
             address &= 0x1ffffffu;
             uint16_t flags;
             std::memcpy(&flags, rdram + address + 8, 2);
-            const bool interleave = (flags & kStoredAsFields) &&
+            const bool interleave = byField && (flags & kStoredAsFields) &&
                                     ((gpWord(rdram, ctx, kFieldMode) & 0xff) || gpWord(rdram, ctx, kFullHeightMode));
             const uint64_t key = con::textures::lumpKey(rdram, address) ^ uint64_t(interleave);
             if (const auto found = g_textures.find(key); found != g_textures.end())
@@ -146,7 +147,8 @@ namespace con::overlay
 
         void textureDrawFloat(uint8_t *rdram, R5900Context *ctx, Runtime *)
         {
-            if (const auto texture = lookUp(rdram, ctx, getRegU32(ctx, 4))) {
+            // The game draws the whole picture here, whatever its flags say (the inventory's pointer).
+            if (const auto texture = lookUp(rdram, ctx, getRegU32(ctx, 4), false)) {
                 const float x = ctx->f[12], y = ctx->f[13];
                 drawQuad(g_pending, texture, int32_t(getRegU32(ctx, 5)), Clip{}, x, y, x + float(texture->width) * ctx->f[14],
                          y + float(texture->height) * ctx->f[15], 0, 0, 1, 1, getRegU32(ctx, 6));
@@ -158,7 +160,9 @@ namespace con::overlay
         {
             const float x0 = float(int32_t(getRegU32(ctx, 4))), y0 = float(int32_t(getRegU32(ctx, 5)));
             const float x1 = float(int32_t(getRegU32(ctx, 6))), y1 = float(int32_t(getRegU32(ctx, 7)));
-            drawQuad(g_pending, nullptr, int32_t(getRegU32(ctx, 8)), Clip{}, x0, y0, x1, y1, 0, 0, 0, 0, getRegU32(ctx, 9));
+            // Untextured: the GS takes the colour as it is, while drawOverlay doubles one (0x80 its neutral), as for a texture.
+            const uint32_t given = getRegU32(ctx, 9), colour = (given & 0xff000000u) | ((given >> 1) & 0x007f7f7fu);
+            drawQuad(g_pending, nullptr, int32_t(getRegU32(ctx, 8)), Clip{}, x0, y0, x1, y1, 0, 0, 0, 0, colour);
             ctx->pc = getRegU32(ctx, 31);
         }
 
@@ -288,6 +292,50 @@ namespace con::overlay
         }
     }
 
+    namespace
+    {
+        bozo::render::Material materialOf(const Pending &pending)
+        {
+            bozo::render::Material material;
+            material.blend = bozo::render::Material::Blend::Alpha;
+            if (pending.texture) {
+                material.tex0 = pending.texture->key;
+                material.alphaTest = true;
+                material.alphaRef = 1;
+            } else {
+                material.textured = false;
+                material.directColour = true;
+            }
+            material.depthTest = false;
+            material.depthWrite = false;
+            material.clampU = material.clampV = true;
+            return material;
+        }
+    }
+
+    void submitBackground(const uint8_t *rdram, const R5900Context *ctx)
+    {
+        if (int32_t(gpWord(rdram, ctx, kDisplayBlank)) > 0)
+            return;
+        static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        // Last queued, first drawn, as in endFrame.
+        for (auto pending = g_pending.rbegin(); pending != g_pending.rend(); ++pending) {
+            if (pending->layer > 0)
+                continue;
+            for (auto &vertex : pending->vertices) {
+                // The 3D frame's screen: 1280 x 448 around its middle.
+                vertex.x = (vertex.x - kOriginX - 320.0f) * 2.0f;
+                vertex.y = vertex.y - kOriginY - 224.0f;
+                // directColour is read there, not in drawOverlay: the colour rectangleDraw halved, whole again.
+                if (!pending->texture)
+                    vertex.rgba = (vertex.rgba & 0xff000000u) | (vertex.rgba & 0x007f7f7fu) << 1;
+            }
+            bozo::render::Renderer::instance().draw(materialOf(*pending), kIdentity, pending->vertices.data(),
+                                                    uint32_t(pending->vertices.size()), pending->texture);
+        }
+        std::erase_if(g_pending, [](const Pending &pending) { return pending.layer <= 0; });
+    }
+
     void endFrame(const uint8_t *rdram, const R5900Context *ctx)
     {
         auto &renderer = bozo::render::Renderer::instance();
@@ -296,19 +344,7 @@ namespace con::overlay
             std::reverse(g_pending.begin(), g_pending.end());
             std::stable_sort(g_pending.begin(), g_pending.end(), [](const Pending &a, const Pending &b) { return a.layer < b.layer; });
             for (const Pending &pending : g_pending) {
-                bozo::render::Material material;
-                material.blend = bozo::render::Material::Blend::Alpha;
-                if (pending.texture) {
-                    material.tex0 = pending.texture->key;
-                    material.alphaTest = true;
-                    material.alphaRef = 1;
-                } else {
-                    material.textured = false;
-                    material.directColour = true;
-                }
-                material.depthTest = false;
-                material.depthWrite = false;
-                material.clampU = material.clampV = true;
+                const bozo::render::Material material = materialOf(pending);
                 renderer.drawOverlay(material, pending.vertices.data(), uint32_t(pending.vertices.size()), pending.texture);
             }
         }
