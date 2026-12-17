@@ -46,6 +46,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   map no longer flicker as a fade or a zoom starts and ends.
 - The inventory's character shows: layer 0's 2D draws behind the 3D models.
 - The inventory's item pictures, pointer and equipped-item tint draw as they should.
+- The mana bar and the automap are as bright as on the console, and the map's markers no brighter.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
   library does (BozoEngine 0.7.63, which the build now downloads).
