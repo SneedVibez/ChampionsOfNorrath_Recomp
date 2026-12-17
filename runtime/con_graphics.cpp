@@ -135,7 +135,25 @@ namespace con::graphics
             return true;
         }
 
-        constexpr uint32_t kDrawWaitFinished = 0x0015faa0u, kClearColour = 0x1374u;
+        constexpr uint32_t kDrawWaitFinished = 0x0015faa0u, kDrawListClear = 0x0015fa40u, kClearColour = 0x1374u;
+
+        // The colour the game's loop (gameLoop, 0x2cf048) starts a frame on: the level's fog, or black while the inventory is
+        // open and in the two other modes it has flags for.
+        constexpr uint32_t kInventoryOpen = 0x3aabu, kBlackModes[] = {0x1370u, 0x136cu};
+        constexpr uint32_t kDisplayBlank = 0x35e4u; // frames the display stays off for
+
+        uint32_t frameColour(const uint8_t *rdram, const R5900Context *ctx)
+        {
+            const uint32_t gp = getRegU32(ctx, 28);
+            const auto word = [&](uint32_t offset) {
+                uint32_t value;
+                std::memcpy(&value, rdram + ((gp - offset) & 0x1ffffffu), 4);
+                return value;
+            };
+            if (int32_t(word(kDisplayBlank)) > 0 || rdram[(gp - kInventoryOpen) & 0x1ffffffu] || word(kBlackModes[0]) || word(kBlackModes[1]))
+                return 0x80000000u;
+            return word(kClearColour);
+        }
 
         bozo::app::FramePacer g_pacer;
         uint64_t g_frameEndCycle = 0;
@@ -166,15 +184,33 @@ namespace con::graphics
         {
             if (bozo::port::realTime(rt))
                 holdToRealTime(ctx, rt);
-            uint32_t clearColour;
-            std::memcpy(&clearColour, rdram + ((getRegU32(ctx, 28) - kClearColour) & 0x1ffffffu), 4);
+            const uint32_t clearColour = frameColour(rdram, ctx);
             con::cheats::frame(rdram, ctx, rt);
             con::guestcall::frame(rdram, ctx, rt);
             con::widescreen::frame(rdram, ctx, rt);
             con::world::endFrame(rdram, ctx, clearColour);
-            con::overlay::endFrame(rdram, ctx);
             bozo::port::frameEnd(rt, ctx);
             g_frameEndCycle = bozo::port::now(rt);
+            ctx->pc = getRegU32(ctx, 31);
+        }
+
+        // drawListClear: the eight draw lists being built are emptied, so what was drawn this frame is not shown. The game's
+        // loop does it for the frames the world's textures are read back in (after the inventory closes, as a level starts).
+        void drawListClear(uint8_t *rdram, R5900Context *ctx, Runtime *)
+        {
+            constexpr uint32_t kRam = 0x1ffffffu, kLists = 0x00604200u, kEnds = 0x00614200u, kCount = 8u;
+            const uint32_t gp = getRegU32(ctx, 28);
+            const auto store = [&](uint32_t address, uint32_t value) { std::memcpy(rdram + (address & kRam), &value, 4); };
+            uint32_t building;
+            std::memcpy(&building, rdram + ((gp - 0x3afcu) & kRam), 4);
+            for (uint32_t list = 0; list < kCount; ++list) {
+                const uint32_t packet = kLists + (((building << 11) + list) << 4);
+                store(kEnds + (building << 5) + list * 4u, packet);
+                store(packet + 0xcu, 0u);
+            }
+            store(gp - 0x110cu, kCount);
+            con::world::clearFrame();
+            con::overlay::clearFrame();
             ctx->pc = getRegU32(ctx, 31);
         }
     }
@@ -183,6 +219,7 @@ namespace con::graphics
     {
         runtime.nativeGraphics(&instruction);
         runtime.registerFunction(kDrawWaitFinished, &drawWaitFinished);
+        runtime.registerFunction(kDrawListClear, &drawListClear);
     }
 
     void state(bozo::state::Archive &a) { bozo::state::fields(a, g_frameEndCycle, g_clockDebt); }
