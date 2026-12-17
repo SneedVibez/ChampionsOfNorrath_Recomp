@@ -8,6 +8,7 @@
 #include "bozo/render/renderer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -207,6 +208,72 @@ namespace con::overlay
             return 0.0f;
         }
 
+        // A font's letters are side by side in its texture. The GS draws them a texel to a pixel; drawn larger and filtered, each
+        // took in an edge of the letters beside it and its outline ended in a straight cut. Here each has a clear margin.
+        struct SpacedFont
+        {
+            std::shared_ptr<const bozo::render::Texture> texture;
+            std::vector<std::array<int32_t, 2>> places; // where each letter's own texels start
+        };
+        constexpr int32_t kMargin = 2, kDrawnMargin = 1, kSpacedWidth = 512;
+
+        const SpacedFont &spaced(const uint8_t *rdram, uint32_t font, const bozo::render::Texture &stored)
+        {
+            static std::unordered_map<uint64_t, SpacedFont> fonts;
+            const uint64_t key = stored.key ^ (uint64_t(font & 0x1ffffffu) + 1u) * 0x9e3779b97f4a7c15ull;
+            if (const auto found = fonts.find(key); found != fonts.end())
+                return found->second;
+            const int32_t count = std::max<int32_t>(guest<int16_t>(rdram, font), 0);
+            const uint32_t table = guest<uint32_t>(rdram, font + 8);
+            struct Box
+            {
+                int32_t u, v, width, height;
+            };
+            std::vector<Box> boxes;
+            SpacedFont made;
+            int32_t x = 0, y = 0, row = 0;
+            for (int32_t i = 0; i < count; ++i) {
+                const uint32_t record = table + uint32_t(i) * 16u;
+                const int32_t u = guest<int16_t>(rdram, record + 2), v = guest<int16_t>(rdram, record + 6);
+                Box box{u, v, guest<int16_t>(rdram, record + 4) - u, guest<int16_t>(rdram, record + 8) - v};
+                if (u < 0 || v < 0 || box.width <= 0 || box.height <= 0 || u + box.width > int32_t(stored.width) ||
+                    v + box.height > int32_t(stored.height) || box.width + 2 * kMargin > kSpacedWidth)
+                    box = {0, 0, 0, 0};
+                if (x + box.width + 2 * kMargin > kSpacedWidth) {
+                    x = 0;
+                    y += row;
+                    row = 0;
+                }
+                boxes.push_back(box);
+                made.places.push_back(box.width ? std::array<int32_t, 2>{x + kMargin, y + kMargin} : std::array<int32_t, 2>{-1, -1});
+                if (box.width) {
+                    x += box.width + 2 * kMargin;
+                    row = std::max(row, box.height + 2 * kMargin);
+                }
+            }
+            auto texture = std::make_shared<bozo::render::Texture>();
+            texture->width = uint32_t(kSpacedWidth);
+            texture->height = uint32_t(std::max(y + row, 1));
+            texture->rgba.assign(size_t(texture->width) * texture->height, 0);
+            for (size_t i = 0; i < boxes.size(); ++i) {
+                const Box &box = boxes[i];
+                for (int32_t v = -kMargin; box.width && v < box.height + kMargin; ++v)
+                    for (int32_t u = -kMargin; u < box.width + kMargin; ++u) {
+                        const int32_t nearU = std::clamp(u, 0, box.width - 1), nearV = std::clamp(v, 0, box.height - 1);
+                        uint32_t texel = stored.rgba[size_t(box.v + nearV) * stored.width + size_t(box.u + nearU)];
+                        if (u != nearU || v != nearV)
+                            texel &= 0x00ffffffu;
+                        texture->rgba[size_t(made.places[i][1] + v) * texture->width + size_t(made.places[i][0] + u)] = texel;
+                    }
+            }
+            texture->key = key;
+            texture->version = 1;
+            made.texture = std::move(texture);
+            if (fonts.size() >= 64)
+                fonts.clear();
+            return fonts[key] = std::move(made);
+        }
+
         void fontPrint(uint8_t *rdram, R5900Context *ctx, Runtime *)
         {
             ctx->pc = getRegU32(ctx, 31);
@@ -222,7 +289,8 @@ namespace con::overlay
             const int32_t layer = int32_t(gpWord(rdram, ctx, kFontLayer));
             const uint32_t table = guest<uint32_t>(rdram, font + 8);
             const uint32_t colour = gpWord(rdram, ctx, kFontColour);
-            const float width = float(texture->width), height = float(texture->height);
+            const SpacedFont &letters = spaced(rdram, font, *texture);
+            const float width = float(letters.texture->width), height = float(letters.texture->height);
             float x = float(int32_t(getRegU32(ctx, 4)));
             int32_t previous = -1;
             for (uint16_t c; left && (c = guest<uint16_t>(rdram, text)) != 0; --left, text += 2) {
@@ -248,8 +316,12 @@ namespace con::overlay
                     const uint32_t alpha = gpWord(rdram, ctx, kFontAlpha);
                     tint = (alpha == 0xffffffffu ? colour >> 24 : alpha) << 24 | 0x606060u;
                 }
-                drawQuad(g_fontPending, texture, layer, g_fontClip, x, y, x + float(u1 - u0), y + float(v1 - v0), float(u0) / width, float(v0) / height,
-                         float(u1) / width, float(v1) / height, tint);
+                if (size_t(glyph) < letters.places.size() && letters.places[size_t(glyph)][0] >= 0) {
+                    const float edge = float(kDrawnMargin), w = float(u1 - u0) + edge, h = float(v1 - v0) + edge;
+                    const float u = float(letters.places[size_t(glyph)][0]), v = float(letters.places[size_t(glyph)][1]);
+                    drawQuad(g_fontPending, letters.texture, layer, g_fontClip, x - edge, y - edge, x + w, y + h, (u - edge) / width,
+                             (v - edge) / height, (u + w) / width, (v + h) / height, tint);
+                }
                 x += float(guest<int16_t>(rdram, record + 0xc));
                 previous = glyph;
             }
