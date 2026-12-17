@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace con::world
@@ -34,7 +35,7 @@ namespace con::world
         constexpr int32_t kLevelOptions = -0x3530, kTick = -0x354c;
         constexpr uint32_t kFrameWeight = 0x35c8;
         constexpr uint32_t kInventories = 0x427288u, kInventorySize = 0x74u, kInventoryState = 0x4cu;
-        constexpr uint32_t kInventoryOpen = 0x3aabu, kPlayers = 0x2aa8u;
+        constexpr uint32_t kInventoryOpen = 0x3aabu, kShopRunning = 0x3ac4u, kPlayers = 0x2aa8u;
         constexpr float kScreenTerm = 0.07f, kGsOffset = 2048.0f;
         constexpr int32_t kWaterTexture = -0x3850, kWaterColour = -0x389c, kWaterFix = -0x38a4, kWaterScale = -0x3894;
         constexpr int32_t kWaterColour2 = -0x3898, kWaterFix2 = -0x38a0, kWaterScale2 = -0x3890, kWaterStep = -0x79a0;
@@ -704,13 +705,20 @@ namespace con::world
     {
         // The inventory is being left (inventoryRun, 0x1ac998): the frame lacks its character, and the next step closes it.
         // The game shows a frame a step after it was built, so that step's engineSetBlur(0) keeps this one from being seen.
+        // A shop has the same flag and state 2 for its whole menu (shopStart, 0x1b3b20): it is told by its own flag, and is
+        // left where that has just gone (shopKick, 0x1bbb48), half of that frame's 2D missing.
+        bool g_inShop = false; // as the last frame ended
+
         bool leavingInventory(const uint8_t *rdram, const R5900Context *ctx)
         {
             const uint32_t gp = getRegU32(ctx, 28);
+            const bool inShop = guest<uint32_t>(rdram, gp - kShopRunning) != 0;
+            if (std::exchange(g_inShop, inShop) && !inShop)
+                return true;
             const auto leaving = [&](uint32_t player) {
                 return guest<int32_t>(rdram, kInventories + player * kInventorySize + kInventoryState) == 2;
             };
-            return guest<uint8_t>(rdram, gp - kInventoryOpen) &&
+            return guest<uint8_t>(rdram, gp - kInventoryOpen) && !inShop &&
                    ((leaving(0) && leaving(1)) || (guest<int32_t>(rdram, gp - kPlayers) == 1 && leaving(0)));
         }
     }
@@ -834,6 +842,7 @@ namespace con::world
 
     void stateLoaded()
     {
+        g_inShop = false;
         g_levelName.clear();
         g_level.reset();
         g_meshes.clear();
