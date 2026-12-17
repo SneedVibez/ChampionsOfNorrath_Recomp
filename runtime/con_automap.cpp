@@ -105,20 +105,20 @@ namespace con::automap
             return sine ? std::sin(radians) : std::cos(radians);
         }
 
-        // A guest function the game hands over (a callback, a quest check), called with up to six integer arguments.
+        // A guest function the game hands over (a callback, a quest check), called with up to six integer arguments, on a
+        // context of its own (kernel.md section 3b). On the thread's, an event that comes due makes it leave partway, to be
+        // run on from there once the override has returned, by then without its registers.
         uint32_t callGuest(uint8_t *rdram, R5900Context *ctx, Runtime *runtime, uint32_t target, std::initializer_list<uint32_t> args)
         {
-            const Gpr128 sp = ctx->r[29], ra = ctx->r[31];
+            R5900Context call = *ctx;
             uint32_t reg = 4;
             for (uint32_t value : args)
-                setRegU64(ctx, reg++, int64_t(int32_t(value)));
-            setRegU64(ctx, 29, int64_t(int32_t(sp.uw[0] - 0x400u)));
-            setRegU64(ctx, 31, int64_t(int32_t(kMapDraw)));
-            bozo_call_indirect(rdram, ctx, runtime, target);
-            const uint32_t result = getRegU32(ctx, 2);
-            ctx->r[29] = sp;
-            ctx->r[31] = ra;
-            return result;
+                setRegU64(&call, reg++, int64_t(int32_t(value)));
+            setRegU64(&call, 29, int64_t(int32_t(getRegU32(ctx, 29) - 0x400u)));
+            setRegU64(&call, 31, int64_t(int32_t(kMapDraw)));
+            bozo_call_indirect(rdram, &call, runtime, target);
+            ctx->cycles = call.cycles;
+            return getRegU32(&call, 2);
         }
 
         void draw(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
