@@ -28,10 +28,11 @@ Base: upstream `master` at 8543204. Last updated 17 December 2026.
 | 17 | Half a title in the save menu | `fix/save-menu` (on top of `fix/memory-card-saves`) | 2b4f791 |
 | 18 | Every save dated 18 June 2001 | `fix/save-menu` (on top of `fix/memory-card-saves`) | 2b4f791 |
 | 19 | Lines and square edges around letters | `fix/font-edges` (on top of `fix/inventory-icons`) | db7690b |
+| 20 | Picture stuck on entering a shop | `fix/menu-fade` (caused by 15, fixed in the same branch) | ed52f6d |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
-**Not tested:** shops, other item types, other classes, two-player, Linux. Of the other levels, only the start of Gnomehub was looked at.
+**Not tested:** shops other than the first one in Kelethin, other item types, other classes, two-player, Linux. Of the other levels, only the start of Gnomehub was looked at.
 
 ---
 
@@ -218,6 +219,14 @@ Base: upstream `master` at 8543204. Last updated 17 December 2026.
 - **Verified:** up close on the memory card list, the save list and the goblin counter; the inventory's small text and the button icons look right, also at 1920 x 1440. Still 60 frames a second.
 - **The dark outline itself stays:** it is painted into the font, one pixel wide. Drawing the memory card list with the PS2's own arithmetic gives the same outline.
 
+## 20. Picture stuck on entering a shop
+
+- **Symptom:** after "Enter Shop" the picture stays on the shopkeeper for good. The game itself runs on behind it.
+- **Cause:** change 15, so this was never in the original port. It keeps the inventory's unfinished last frame from showing, and knew that frame by two values: the inventory's "open" flag and its state 2, "closing". A shop sets the same flag and uses state 2 for its whole menu, so the old picture was held as long as the shop was open.
+- **Fix:** the shop's own flag is checked too. Leaving a shop has a half-drawn last frame of its own, which is now held back the same way, for that one frame.
+- **File:** `runtime/con_world.cpp`
+- **Verified:** from the player's own save, made 90 seconds before: the shop opens, sells, buys, refuses what is too dear, closes and opens again. The inventory opens and closes as before. Still 60 frames a second.
+
 ---
 
 ## Known issues
@@ -258,3 +267,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `savemenu_1_before.png`: before changes 17 to 19
 - `memcard_slots_1_before.png`, `memcard_slots_2_after.png`, `memcard_slots_3_compare_ps2.png`: change 19, the memory card list
 - `lettering_1_before.png`, `lettering_2_after.png`: change 19, enlarged
+- `shop_1_before.png`, `shop_2_after.png`: change 20

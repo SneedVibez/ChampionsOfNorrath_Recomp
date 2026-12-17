@@ -308,6 +308,7 @@ Closing the inventory, and the flicker (second commit):
 - **Fix:** what is queued before the lists are emptied is dropped; the held frame keeps its 2D and fade; both layers draw the 2D alike and are published together; the last inventory frame is held back.
 - **Files:** `runtime/con_graphics.cpp`, `runtime/con_overlay.cpp`, `runtime/con_overlay.h`, `runtime/con_world.cpp`, `runtime/con_world.h`
 - **Verified:** frame by frame at the player's bridge: closing fades to black, then in. During a zoom the player's panel used to jump (5.4, 10.0 and 8.5 on a scale of 255) and now never does by more than 2.6. Start-up is identical; the main menu looks right; the Widescreen option works (4:3 window); still 60 frames a second.
+- **Shops:** they share the inventory's flag and its closing state, so the held frame is told apart by the shop's own flag; opening, buying, selling and leaving checked in Kelethin.
 - **Changes cutscenes:** the game empties its lists at a change of scene too, so the picture is black for up to about a second while the next scene's textures load. Before, the old scene flashed after each fade to black. Seen in Gnomehub's opening.
 - **Limit:** the overlay cannot draw 2D colours past their full value, which the game uses for the map and the mana bar, so those may be dimmer than on a PS2.
 
