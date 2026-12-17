@@ -326,6 +326,35 @@ namespace con::overlay
             material.clampU = material.clampV = true;
             return material;
         }
+
+        // The GS multiplies a texel by colour / 0x80, so a colour past 0x80 brightens it (the mana bar's 0xac), where the
+        // renderer takes none past 1.0: what is past it, to be added over the same triangles. Empty where nothing is.
+        std::vector<bozo::render::Vertex> beyondWhole(const Pending &pending)
+        {
+            std::vector<bozo::render::Vertex> out;
+            if (!pending.texture)
+                return out;
+            bool any = false;
+            out = pending.vertices;
+            for (auto &vertex : out) {
+                uint32_t colour = vertex.rgba & 0xff000000u;
+                for (uint32_t shift = 0; shift < 24; shift += 8) {
+                    const uint32_t value = vertex.rgba >> shift & 0xffu;
+                    colour |= (value > 0x80u ? value - 0x80u : 0u) << shift;
+                }
+                vertex.rgba = colour;
+                any = any || (colour & 0x00ffffffu);
+            }
+            if (!any)
+                out.clear();
+            return out;
+        }
+
+        bozo::render::Material addedTo(bozo::render::Material material)
+        {
+            material.blend = bozo::render::Material::Blend::Additive;
+            return material;
+        }
     }
 
     namespace
@@ -333,7 +362,8 @@ namespace con::overlay
         void submitFramed(Pending &pending, uint32_t tint = 128)
         {
             static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-            for (auto &vertex : pending.vertices) {
+            std::vector<bozo::render::Vertex> added = beyondWhole(pending);
+            const auto place = [&](bozo::render::Vertex &vertex) {
                 // The 3D frame's screen: 1280 x 448 around its middle.
                 vertex.x = (vertex.x - kOriginX - 320.0f) * 2.0f;
                 vertex.y = vertex.y - kOriginY - 224.0f;
@@ -345,9 +375,13 @@ namespace con::overlay
                     colour |= (pending.texture ? value : std::min(value * 2u, 0xffu)) << shift;
                 }
                 vertex.rgba = colour;
-            }
-            bozo::render::Renderer::instance().draw(materialOf(pending), kIdentity, pending.vertices.data(),
-                                                    uint32_t(pending.vertices.size()), pending.texture);
+            };
+            std::for_each(pending.vertices.begin(), pending.vertices.end(), place);
+            std::for_each(added.begin(), added.end(), place);
+            auto &renderer = bozo::render::Renderer::instance();
+            renderer.draw(materialOf(pending), kIdentity, pending.vertices.data(), uint32_t(pending.vertices.size()), pending.texture);
+            if (!added.empty())
+                renderer.draw(addedTo(materialOf(pending)), kIdentity, added.data(), uint32_t(added.size()), pending.texture);
         }
 
         void submitLayers(const uint8_t *rdram, const R5900Context *ctx, bool background)
@@ -407,6 +441,8 @@ namespace con::overlay
             for (const Pending &pending : g_pending) {
                 const bozo::render::Material material = materialOf(pending);
                 renderer.drawOverlay(material, pending.vertices.data(), uint32_t(pending.vertices.size()), pending.texture);
+                if (const auto added = beyondWhole(pending); !added.empty())
+                    renderer.drawOverlay(addedTo(material), added.data(), uint32_t(added.size()), pending.texture);
             }
             g_shown = std::move(g_pending);
         }
