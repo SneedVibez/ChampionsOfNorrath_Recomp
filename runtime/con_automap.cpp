@@ -39,8 +39,8 @@ namespace con::automap
             return value;
         }
 
-        // The strip vertex (TL, BL, TR, BR) given the UV corners (u, v), (u, v + w), (u + w, v), (u + w, v + w), by the low three
-        // bits of a cell's second byte: horizontal flip, vertical flip, then transpose.
+        // The strip vertex (TL, BL, TR, BR) given the UV corners (u, v), (u, v + w), (u + w, v), (u + w, v + w), by the high
+        // three bits of a cell's first byte: horizontal flip, vertical flip, then transpose.
         std::array<std::array<int, 4>, 8> orientations()
         {
             std::array<std::array<int, 4>, 8> table{};
@@ -225,9 +225,11 @@ namespace con::automap
             for (int32_t j = y0 + 1; j < y1; ++j)
                 for (int32_t i = x0 + 1; i < x1; ++i) {
                     const uint8_t tile = guest<uint8_t>(rdram, cell(i, j)), flags = guest<uint8_t>(rdram, cell(i, j) + 1);
-                    const float u = float(tile & 31u) * kTilePitch, v = float(tile >> 5) * kTilePitch;
+                    // As the game's VU1 program (0x334210) reads a cell: the tile's column and its orientation in the first byte, its
+                    // row in the low bits of the second, under the fog.
+                    const float u = float(tile & 31u) * kTilePitch, v = float(flags & 15u) * kTilePitch;
                     const std::array<std::array<float, 2>, 4> uv = {{{u, v}, {u, v + span}, {u + span, v}, {u + span, v + span}}};
-                    const auto &slot = kOrientations[flags & 7u];
+                    const auto &slot = kOrientations[tile >> 5];
                     const std::array<std::array<float, 2>, 4> at = {corner(i, j), corner(i, j + 1), corner(i + 1, j), corner(i + 1, j + 1)};
                     const std::array<uint32_t, 4> a = {alpha(i - 1, j - 1), alpha(i - 1, j), alpha(i, j - 1), flags};
                     std::array<bozo::render::Vertex, 4> strip;
