@@ -42,6 +42,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - No more fog-coloured holes in Kelethin's far platforms: trees past the far end of the depth range are left out, as on
   the console, instead of drawing in front of everything.
 - Fire glows draw behind the flames so the translucent glow no longer dims the bright centre.
+- Levels run smoothly: the placements of a scenery model share one texture instead of each uploading its own.
 - Timed controller presses release the same pad that received the input.
 - The build accepts sound module paths with a Windows drive letter.
 - Water levels no longer abort (the water simulation is stepped natively).
