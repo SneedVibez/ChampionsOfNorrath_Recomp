@@ -135,8 +135,13 @@ namespace con::overlay
                 Clip clip;
                 clip.x0 = float(std::max(int32_t(getRegU32(ctx, 9)), 0));
                 clip.y0 = float(std::max(int32_t(getRegU32(ctx, 10)) - scroll, 0));
-                clip.x1 = float(std::min(int32_t(getRegU32(ctx, 11)), 640)) + 1.0f;
-                clip.y1 = float(std::min(int32_t(guest<uint32_t>(rdram, stack)) - scroll, 447)) + 1.0f;
+                const int32_t right = std::min(int32_t(getRegU32(ctx, 11)), 640);
+                const int32_t bottom = std::min(int32_t(guest<uint32_t>(rdram, stack)) - scroll, 447);
+                // The game's scissor stops short of the right and bottom edges it is given in the field mode (right * 2 - 1 of
+                // 1280) and holds them in the other: taken in as well, the pieces of a menu's bar overlapped in dark lines.
+                const bool edges = !(gpWord(rdram, ctx, kFieldMode) & 0xff);
+                clip.x1 = float(right + edges);
+                clip.y1 = float(bottom + (edges || bottom == 447));
                 const bool flipU = guest<int8_t>(rdram, stack + 8) != 0, flipV = guest<int8_t>(rdram, stack + 0x10) != 0;
                 const float x = float(int32_t(getRegU32(ctx, 5))), y = float(int32_t(getRegU32(ctx, 6)));
                 drawQuad(g_pending, texture, int32_t(getRegU32(ctx, 7)), clip, x, y, x + float(texture->width), y + float(texture->height),
