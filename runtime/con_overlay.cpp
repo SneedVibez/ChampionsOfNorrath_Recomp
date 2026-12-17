@@ -1,6 +1,7 @@
 // The game's 2D drawn natively: what _textureDrawColor builds as GS packets goes to the renderer's overlay.
 #include "con_overlay.h"
 
+#include "con_functions.h"
 #include "con_textures.h"
 #include "con_widescreen.h"
 
@@ -22,7 +23,7 @@ namespace con::overlay
         constexpr uint32_t kFontPrint = 0x00173958u, kFontScissor = 0x00172e88u;
         constexpr uint32_t kTextureDrawSuperColor = 0x0016e860u, kTextureDrawFloat = 0x0016d978u;
         constexpr uint32_t kRectangleDraw = 0x0016ec08u;
-        constexpr uint32_t kFontEnd = 0x00172f88u;
+        constexpr uint32_t kFontStart = 0x00172bc8u, kFontEnd = 0x00172f88u;
         constexpr int32_t kFontsSkipped = -0x1324;
         constexpr int32_t kScreenRed = -0x35c4, kScreenGreen = -0x35c0, kScreenBlue = -0x35bc;
         constexpr int32_t kFontLayer = -0x1048, kScissorScroll = -0x35e0, kDisplayBlank = -0x35e4;
@@ -169,6 +170,15 @@ namespace con::overlay
             const uint32_t given = getRegU32(ctx, 9), colour = (given & 0xff000000u) | ((given >> 1) & 0x007f7f7fu);
             drawQuad(g_pending, nullptr, int32_t(getRegU32(ctx, 8)), Clip{}, x0, y0, x1, y1, 0, 0, 0, 0, colour);
             ctx->pc = getRegU32(ctx, 31);
+        }
+
+        // fontStart opens a new packet where the last one began: text printed since a fontEnd without a fontStart of its own is
+        // never drawn (the save menu's title, which its list's frame would cut).
+        void fontStart(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
+        {
+            g_fontPending.clear();
+            g_fontClip = Clip{};
+            fontStart__FP4FontiUii_0x172bc8(rdram, ctx, runtime);
         }
 
         void fontEnd(uint8_t *rdram, R5900Context *ctx, Runtime *)
@@ -520,6 +530,7 @@ namespace con::overlay
         runtime.registerFunction(kTextureDrawColor, &textureDrawColor);
         runtime.registerFunction(kFontPrint, &fontPrint);
         runtime.registerFunction(kFontScissor, &fontScissor);
+        runtime.registerFunction(kFontStart, &fontStart);
         runtime.registerFunction(kFontEnd, &fontEnd);
         runtime.registerFunction(kTextureDrawSuperColor, &textureDrawSuperColor);
         runtime.registerFunction(kTextureDrawFloat, &textureDrawFloat);

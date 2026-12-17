@@ -55,6 +55,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - The mana bar and the automap are as bright as on the console, and the map's markers no brighter.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Saving works: the game takes any memory card descriptor but 0 as an error, and the first file now gets 0.
+- Saves show the date and time they were made, newest first, instead of all 18 June 2001; the save menu no longer shows half
+  of a title the console never draws.
 - Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
   library does (BozoEngine 0.7.63, which the build now downloads).
 - The music no longer skips a few milliseconds every 2.8 seconds or wavers in pitch: the disc is read while the game

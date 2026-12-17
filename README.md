@@ -38,7 +38,7 @@ left out, as on the console.
 |---|---|
 | Disc extraction, both layers | ✅ |
 | EE code recompiled | ✅ |
-| Start-up, memory card, multitap, the front-end, into a hub level | ✅ A save made at a save point, loaded after a restart and saved over again works (slot 1, one character) |
+| Start-up, memory card, multitap, the front-end, into a hub level | ✅ A save made at a save point, loaded after a restart and saved over again works (slot 1, one character); saves carry the PC's date and time |
 | VU0 programs as native C++ | ✅ All 1,536 sampled bone matrices matched PCSX2 in both floating-point and fixed-point form. |
 | The disc's sound modules as native code over native libsd | 🔧 The mixer starts around 18 seconds into the Kelethin route. A 222-second stereo capture measured -20 to -30 dBFS without clipping. The libsd mode and parameter calls (32 and 33) matched PCSX2 for modes 3, 7 and 8. BozoEngine 0.7.63 corrects which reverb modes retain delay and feedback for export 23. A 2-minute run in real time gives out every sample the mixer makes, none cut or squeezed. Listening checks remain open. |
 | A window held to real time | 🔧 runs at 60 frames a second, into the hub level Kelethin |
