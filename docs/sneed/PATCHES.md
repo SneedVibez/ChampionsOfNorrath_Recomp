@@ -29,6 +29,7 @@ Base: upstream `master` at 8543204. Last updated 17 December 2026.
 | 18 | Every save dated 18 June 2001 | `fix/save-menu` (on top of `fix/memory-card-saves`) | 2b4f791 |
 | 19 | Lines and square edges around letters | `fix/font-edges` (on top of `fix/inventory-icons`) | db7690b |
 | 20 | Picture stuck on entering a shop | `fix/menu-fade` (caused by 15, fixed in the same branch) | ed52f6d |
+| 21 | The game closes at random with the map on screen | `fix/automap-callbacks` | 619083c |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -227,6 +228,14 @@ Base: upstream `master` at 8543204. Last updated 17 December 2026.
 - **File:** `runtime/con_world.cpp`
 - **Verified:** from the player's own save, made 90 seconds before: the shop opens, sells, buys, refuses what is too dear, closes and opens again. The inventory opens and closes as before. Still 60 frames a second.
 
+## 21. The game closes at random with the map on screen
+
+- **Symptom:** the game closed as the forest cutscene was about to start (Lesser Faydark, 17 December). The log ends with `native strcmp: an access to 0x44b678fc outside guest memory`.
+- **Cause:** this is in the original port. To place the dots on the corner map, the port asks the game's own code about each character nearby. When one of the PS2's timers came due during such a question, the engine paused that code partway, to run on later. The map code then put two registers back as if the answer were complete, so the game ran on with the wrong values. It can happen anywhere the map is shown; more characters nearby means more questions.
+- **Fix:** each question runs on registers of its own and always to its end, the way the engine's documentation says to.
+- **File:** `runtime/con_automap.cpp`
+- **Verified:** from the player's own save. Before, 1 of 20 timed arrivals in the forest crashed, as did both the original port and the fixed versions from one fixed starting point. After, 50 of 50 got through, and so did the one that crashed. The cutscene plays to its end (about two minutes) with all its characters, and the level was played on past the goblin leader into the cave.
+
 ---
 
 ## Known issues
@@ -268,3 +277,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `memcard_slots_1_before.png`, `memcard_slots_2_after.png`, `memcard_slots_3_compare_ps2.png`: change 19, the memory card list
 - `lettering_1_before.png`, `lettering_2_after.png`: change 19, enlarged
 - `shop_1_before.png`, `shop_2_after.png`: change 20
+- `forest_cutscene_after.png`: change 21, the cutscene from start to near its end

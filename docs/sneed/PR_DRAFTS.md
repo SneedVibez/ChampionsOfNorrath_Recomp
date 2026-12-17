@@ -439,3 +439,26 @@ _Requested by **sneed**_
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ````
+
+## fix/automap-callbacks
+
+**Title:** Run the game's callbacks from the automap to their end
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+- **Symptom:** the game closed as the forest cutscene was about to start in Lesser Faydark. The log ends with `native strcmp: an access to 0x44b678fc outside guest memory`.
+- **Cause:** To place the dots on the corner map, the port asks the game's own code about each character nearby. When one of the PS2's timers came due during such a question, the engine paused that code partway, to run on later. The map code then put two registers back as if the answer were complete, so the game ran on with the wrong values. It can happen anywhere the map is shown; more characters nearby means more questions.
+- **Fix:** each question runs on registers of its own and always to its end, the way the engine's documentation says to.
+- **File:** `runtime/con_automap.cpp`
+- **Verified:** Before, 1 of 20 timed arrivals in the forest crashed. After, 50 of 50 got through, and so did the one that crashed. The cutscene plays to its end (about two minutes) with all its characters, and the level was played on past the goblin leader into the cave.
+
+**Docs:** adds a line in `CHANGELOG.md`.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
