@@ -1,6 +1,6 @@
 # Changes to the local copy of ChampionsOfNorrath_Recomp
 
-Base: upstream `master` at 8543204. Last updated 16 December 2026.
+Base: upstream `master` at 8543204. Last updated 17 December 2026.
 
 - The playable copy (`ChampionsOfNorrath_Recomp`) holds all of these changes, uncommitted. I checked that its source equals all the branches merged; they merge without conflicts.
 - Every branch is pushed to https://github.com/SneedVibez/ChampionsOfNorrath_Recomp. No pull request is open. The `all-fixes` branch has every fix merged, with a copy of these notes in `docs/sneed`. `_branches` is the git worktree I make them in.
@@ -24,6 +24,10 @@ Base: upstream `master` at 8543204. Last updated 16 December 2026.
 | 13 | Blue screen when the inventory opens | `fix/menu-fade` (on top of `fix/inventory-character`) | 7f741b8 |
 | 14 | Two dark lines on the menu bar | `fix/menu-bar-lines` (on top of `fix/inventory-icons`) | 228eb81 |
 | 15 | Inventory and level mixed on closing; flicker | `fix/menu-fade` (same branch as 13) | 1a621db |
+| 16 | Mana bar and map too dim | `fix/hud-brightness` (on top of `fix/menu-fade` and `fix/automap-tiles`) | 56aea97 |
+| 17 | Half a title in the save menu | `fix/save-menu` (on top of `fix/memory-card-saves`) | 2b4f791 |
+| 18 | Every save dated 18 June 2001 | `fix/save-menu` (on top of `fix/memory-card-saves`) | 2b4f791 |
+| 19 | Lines and square edges around letters | `fix/font-edges` (on top of `fix/inventory-icons`) | db7690b |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -178,7 +182,40 @@ Base: upstream `master` at 8543204. Last updated 16 December 2026.
 - **Files:** `runtime/con_graphics.cpp`, `runtime/con_overlay.cpp`, `runtime/con_overlay.h`, `runtime/con_world.cpp`, `runtime/con_world.h`
 - **Verified:** frame by frame at the player's bridge: closing fades to black, then in. During a zoom the player's panel used to jump (5.4, 10.0 and 8.5 on a scale of 255) and now never does by more than 2.6. Start-up is identical; the main menu looks right; the Widescreen option works (4:3 window); still 60 frames a second.
 - **Changes cutscenes:** the game empties its lists at a change of scene too, so the picture is black for up to about a second while the next scene's textures load. Before, the old scene flashed after each fade to black. Seen in Gnomehub's opening.
-- **Limit:** the overlay cannot draw 2D colours past their full value, which the game uses for the map and the mana bar, so those may be dimmer than on a PS2.
+- **Limit then:** the overlay could not draw 2D colours past their full value. Change 16 fixes that.
+
+## 16. Mana bar and map too dim
+
+- **Symptom:** the mana bar and the map are dimmer than in an emulator. The map's arrow is too pale.
+- **Cause:** the PS2 multiplies a picture by a colour in which 0x80 means "as it is", so a higher one brightens it. The mana bar is given 0xac (1.34 times), the map's tiles 0xff (about twice) with up to nearly twice their opacity. The port stopped at 1.0. The arrow has no picture, so the PS2 takes its colour as it is; the port doubled it.
+- **Fix:** what is past 0x80 is added in a second pass over the same shape. The map's tiles carry their extra colour and opacity in their own copy of the texture. The arrow's colour is halved first.
+- **Files:** `runtime/con_overlay.cpp`, `runtime/con_automap.cpp`
+- **Verified:** the mana bar's pixels are 1.34 times brighter, as the game asks (87, 116, 134 became 117, 156, 180). Start-up, the main menu and the inventory are pixel for pixel the same; in play only the bar and the map change.
+
+## 17. Half a title in the save menu
+
+- **Symptom:** the top half of "Save Game" shows above the list of saves. An emulator shows no title there.
+- **Cause:** the game prints it after closing one batch of text and before opening the next (`fontStart`, 0x172bc8), which starts over. On the PS2 that text is lost. The port kept it.
+- **Fix:** opening a batch drops what was left unfinished, as the game does.
+- **File:** `runtime/con_overlay.cpp`
+- **Verified:** the title is gone; the "Save Game" heading of the "Your game has been saved!" box still shows.
+
+## 18. Every save dated 18 June 2001
+
+- **Symptom:** every save is listed as 6/18/2001, 3:00am.
+- **Cause:** the engine's memory card gives every file one fixed date. The game lists saves newest first, so their order meant nothing either. The engine also writes a save file out again when the game has only read it, so the files' own dates changed each time the list opened.
+- **Fix:** in a played game a save has the date its file was written, in the PS2's Japanese time, which the game turns back into local time. A file only read keeps its date. The date a save was first made stays the fixed one, because the game recognises its quick-load save (the `*`) by it.
+- **File:** `runtime/con_memcard.cpp`
+- **Verified:** a save file dated 16 December 2026, 11:29 is listed as 12/16/2026 11:29am, and still is after opening the list again. A new save is listed first with the right time and the `*`, and the older one is unchanged. Scripted test runs keep the fixed date.
+- **Limit:** a save made before this fix shows the last time the old version opened it, which may be later than when it was made.
+
+## 19. Lines and square edges around letters
+
+- **Symptom:** thin dark lines beside some letters and outlines cut off square, clearest on the save, load and memory card menus.
+- **Cause:** a font's letters are side by side in one picture. The PS2 draws them one texel to a pixel. The port draws them larger and smoothed, so each letter's edge took in some of the next one, and then stopped dead.
+- **Fix:** letters are drawn from a copy of the font with a clear margin round each.
+- **File:** `runtime/con_overlay.cpp`
+- **Verified:** up close on the memory card list, the save list and the goblin counter; the inventory's small text and the button icons look right, also at 1920 x 1440. Still 60 frames a second.
 
 ---
 
@@ -194,7 +231,7 @@ Not a bug: the soft dark bands across Kelethin's planks are painted into the dis
 
 Confirmed by the player on 16 December 2026: the far save point (change 10) looks right, the music (changes 8 and 9) sounds OK so far, and a controller works on Windows. They also compared with a PS2 emulator for changes 12 and 13.
 
-Still needs the player: a look at changes 11 to 15 in play.
+Still needs the player: a look at changes 11 to 19 in play. Changes 16 and 17 come from their emulator pictures of the save point and the save menu; the fog, lanterns and overall brightness were compared by description only, not pixel by pixel.
 
 ---
 
@@ -215,3 +252,7 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `zoom_1_before.png`, `zoom_2_after.png`: change 15, the map during a zoom, left to right
 - `menu_lines_1_before.png`, `menu_lines_2_after.png`: change 14, behind "Start New Game"
 - `walkway_in_game.png`, `walkway_panels_from_disc.png`: the painted bands, in the game and on the disc
+- `pcsx2_compare_port.png`, `pcsx2_compare_savemenu_port.png`: the port at the same places as the player's two emulator pictures
+- `map_brightness_1_before.png`, `map_brightness_2_after.png`: change 16
+- `savemenu_1_before.png`: before changes 17 to 19
+- `lettering_1_before.png`, `lettering_2_after.png`: change 19, enlarged

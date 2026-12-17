@@ -346,3 +346,95 @@ _Requested by **sneed**_
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ````
+
+---
+
+## fix/hud-brightness
+
+**Title:** Draw 2D colours past 0x80 as bright as the GS does
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+- **Symptom:** the mana bar and the map are dimmer than in an emulator. The map's arrow is too pale.
+- **Cause:** the PS2 multiplies a picture by a colour in which 0x80 means "as it is", so a higher one brightens it. The mana bar is given 0xac (1.34 times), the map's tiles 0xff (about twice) with up to nearly twice their opacity. The port stopped at 1.0. The arrow has no picture, so the PS2 takes its colour as it is; the port doubled it.
+- **Fix:** what is past 0x80 is added in a second pass over the same shape. The map's tiles carry their extra colour and opacity in their own copy of the texture. The arrow's colour is halved first.
+- **Files:** `runtime/con_overlay.cpp`, `runtime/con_automap.cpp`
+- **Verified:** the mana bar's pixels are 1.34 times brighter, as the game asks (87, 116, 134 became 117, 156, 180). Start-up, the main menu and the inventory are pixel for pixel the same; in play only the bar and the map change.
+
+**Comes after:** `fix/menu-fade` and `fix/automap-tiles`; this branch contains them.
+
+**Docs:** adds a line in `README.md` and one in `CHANGELOG.md`.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/save-menu
+
+**Title:** Give saves their real dates, and drop text the console never draws
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+### Half a title in the save menu
+
+- **Symptom:** the top half of "Save Game" shows above the list of saves. An emulator shows no title there.
+- **Cause:** the game prints it after closing one batch of text and before opening the next (`fontStart`, 0x172bc8), which starts over. On the PS2 that text is lost. The port kept it.
+- **Fix:** opening a batch drops what was left unfinished, as the game does.
+- **File:** `runtime/con_overlay.cpp`
+- **Verified:** the title is gone; the "Save Game" heading of the "Your game has been saved!" box still shows.
+
+### Every save dated 18 June 2001
+
+- **Symptom:** every save is listed as 6/18/2001, 3:00am.
+- **Cause:** the engine's memory card gives every file one fixed date. The game lists saves newest first, so their order meant nothing either. The engine also writes a save file out again when the game has only read it, so the files' own dates changed each time the list opened.
+- **Fix:** in a played game a save has the date its file was written, in the PS2's Japanese time, which the game turns back into local time. A file only read keeps its date. The date a save was first made stays the fixed one, because the game recognises its quick-load save (the `*`) by it.
+- **File:** `runtime/con_memcard.cpp`
+- **Verified:** a save file dated 16 December 2026, 11:29 is listed as 12/16/2026 11:29am, and still is after opening the list again. A new save is listed first with the right time and the `*`, and the older one is unchanged. Scripted test runs keep the fixed date.
+- **Limit:** a save made before this fix shows the last time the old version opened it, which may be later than when it was made.
+
+**Comes after:** `fix/memory-card-saves`; this branch contains it.
+
+**Docs:** adds a line in `README.md` and one in `CHANGELOG.md`.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/font-edges
+
+**Title:** Give each letter of a font a clear margin
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+- **Symptom:** thin dark lines beside some letters and outlines cut off square, clearest on the save, load and memory card menus.
+- **Cause:** a font's letters are side by side in one picture. The PS2 draws them one texel to a pixel. The port draws them larger and smoothed, so each letter's edge took in some of the next one, and then stopped dead.
+- **Fix:** letters are drawn from a copy of the font with a clear margin round each.
+- **File:** `runtime/con_overlay.cpp`
+- **Verified:** up close on the memory card list, the save list and the goblin counter; the inventory's small text and the button icons look right, also at 1920 x 1440. Still 60 frames a second.
+
+**Comes after:** `fix/inventory-icons`; this branch contains it.
+
+**Docs:** adds a line in `CHANGELOG.md`.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
