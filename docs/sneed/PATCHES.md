@@ -216,6 +216,7 @@ Base: upstream `master` at 8543204. Last updated 17 December 2026.
 - **Fix:** letters are drawn from a copy of the font with a clear margin round each.
 - **File:** `runtime/con_overlay.cpp`
 - **Verified:** up close on the memory card list, the save list and the goblin counter; the inventory's small text and the button icons look right, also at 1920 x 1440. Still 60 frames a second.
+- **The dark outline itself stays:** it is painted into the font, one pixel wide. Drawing the memory card list with the PS2's own arithmetic gives the same outline.
 
 ---
 
@@ -255,4 +256,5 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `pcsx2_compare_port.png`, `pcsx2_compare_savemenu_port.png`: the port at the same places as the player's two emulator pictures
 - `map_brightness_1_before.png`, `map_brightness_2_after.png`: change 16
 - `savemenu_1_before.png`: before changes 17 to 19
+- `memcard_slots_1_before.png`, `memcard_slots_2_after.png`, `memcard_slots_3_compare_ps2.png`: change 19, the memory card list
 - `lettering_1_before.png`, `lettering_2_after.png`: change 19, enlarged
