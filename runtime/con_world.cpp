@@ -275,6 +275,22 @@ namespace con::world
         std::unordered_map<uint32_t, std::unique_ptr<Mesh>> g_meshes;
         std::vector<Queued> g_queue;
 
+        // The level's VU1 programs end on a pass (0x31c360, 0x31d280) that keeps a triangle with a corner past the far end of
+        // the Z range from being drawn (the -z bits of FCAND 0x2fbef): its Z is below 0 there and wraps to the nearest there
+        // is. A tree that far is all fog, and came out as a fog-coloured hole in whatever stood before it.
+        const std::vector<bozo::render::Vertex> &withinDepth(const std::array<float, 16> &m, const std::vector<bozo::render::Vertex> &vertices)
+        {
+            static std::vector<bozo::render::Vertex> kept;
+            const auto past = [&](const bozo::render::Vertex &v) { return m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14] < 0.0f; };
+            if (std::none_of(vertices.begin(), vertices.end(), past))
+                return vertices;
+            kept.clear();
+            for (size_t i = 0; i + 2 < vertices.size(); i += 3)
+                if (!past(vertices[i]) && !past(vertices[i + 1]) && !past(vertices[i + 2]))
+                    kept.insert(kept.end(), vertices.begin() + i, vertices.begin() + i + 3);
+            return kept;
+        }
+
         void followLevel(const uint8_t *rdram)
         {
             const char *name = reinterpret_cast<const char *>(rdram + kLevelName);
@@ -363,6 +379,7 @@ namespace con::world
     }
 
     void setDiscImage(const std::string &path) { g_discImage = path; }
+    bool levelQueued() { return !g_queue.empty(); }
 
     namespace
     {
@@ -691,13 +708,18 @@ namespace con::world
         for (const bool late : {false, true}) {
             for (const Queued &queued : g_queue)
                 if (queued.mesh->late == late && !queued.mesh->vertices.empty()) {
-                    const auto &vertices = queued.lit ? *queued.lit : queued.shaded.empty() ? queued.mesh->vertices : queued.shaded;
                     if (!queued.environment.empty() && g_environment) {
+                        const auto &reflected = withinDepth(queued.matrix, queued.environment);
                         bozo::render::Material environment;
                         environment.tex0 = g_environment->key;
                         environment.blend = bozo::render::Material::Blend::Opaque;
-                        renderer.draw(environment, queued.matrix.data(), queued.environment.data(), uint32_t(queued.environment.size()),
-                                      g_environment);
+                        if (!reflected.empty())
+                            renderer.draw(environment, queued.matrix.data(), reflected.data(), uint32_t(reflected.size()), g_environment);
+                    }
+                    const auto &vertices = withinDepth(queued.matrix, queued.lit ? *queued.lit : queued.shaded.empty() ? queued.mesh->vertices : queued.shaded);
+                    if (vertices.empty())
+                        continue;
+                    if (!queued.environment.empty() && g_environment) {
                         auto material = queued.mesh->material;
                         material.blend = bozo::render::Material::Blend::DestinationBySource;
                         renderer.draw(material, queued.matrix.data(), vertices.data(), uint32_t(vertices.size()), queued.mesh->texture);
@@ -711,8 +733,8 @@ namespace con::world
                 con::shadows::submit();
                 con::characters::submit(false);
                 for (const Water &water : g_water)
-                    renderer.draw(water.material, water.matrix.data(), water.vertices.data(), uint32_t(water.vertices.size()),
-                                  water.texture);
+                    if (const auto &vertices = withinDepth(water.matrix, water.vertices); !vertices.empty())
+                        renderer.draw(water.material, water.matrix.data(), vertices.data(), uint32_t(vertices.size()), water.texture);
             }
         }
         con::particles::submit();
