@@ -27,8 +27,8 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program, dr
 **Bring-up. It draws the game natively, headless and in a window.** With scripted controller input, cheats and
 checkpoint resumes, the [Act I route](#gameplay-checks) reached Gnomehub in Act II. Separate tests loaded all 63
 warp destinations with a live player and 3D draws, exercised one quest sequence in each later act and checked
-independent movement with two to four virtual controllers in Kelethin. A full campaign run, play by hand and
-listening checks remain open.
+independent movement with two to four virtual controllers in Kelethin. It has been played by hand in
+Act I's first levels on Windows 11, at 60 frames a second. A full campaign run and listening checks remain open.
 
 Everything runs native, with no emulated GS, VU or IOP hardware and nothing read from GS, GIF or VIF packets.
 
@@ -45,7 +45,7 @@ Everything runs native, with no emulated GS, VU or IOP hardware and nothing read
 | 3D: native meshes | 🔧 level geometry lit by the level's point lights (torch pools on the floors), scenery models and lit, skinned characters with their equipment and particle sprites (torch fire, embers, glows) draw with the game's camera, spark lines and web strands, heat haze, glow halos, spell glows (healing shafts, the recall column) and weapon trails included, character shadows and environment-mapped surfaces, water tiles and floor decals (blood pools, splats, scorch marks) |
 | 2D, menus and HUD | 🔧 the game's sprite and font calls drawn natively, menus, dialogs, slider and highlight boxes, cinematic letterbox bars and screen fades show, and the automap (full screen and corner), with its fog of war, markers and icons |
 | Movies | ✅ none needed: the game's cutscenes run in its engine, and its only movie is an online-mode promo |
-| Window | 🔧 runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin (about 2 ms of GPU time a frame there on an RTX 2060); not played by hand yet |
+| Window | ✅ runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin (about 2 ms of GPU time a frame there on an RTX 2060); played by hand there and in the first levels after it |
 | Widescreen | 🔧 The Video tab's Widescreen option shows more of the world at 16:9 and keeps the HUD centred at 4:3 (`CON_WIDESCREEN=1` headless). Verified in Kelethin in an OpenGL window and across save-state loads. |
 | Windows build | 🔧 CI compiles the engine, CoN's tests and every source of the game itself on Windows (MSYS2 UCRT64), the game's against a stand-in for the code generated from the disc. A game cross-built from Linux (llvm-mingw) runs under Wine: `con-headless.exe` reaches Kelethin with the same memory image as the Linux build, and `norrath.exe` plays from start-up through a new game into Kelethin at 60 game frames a second (with BozoEngine changes not yet in a release). Not run on Windows itself yet |
 
