@@ -65,6 +65,6 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   runs on, and the game's field lasts as long as its frame.
 
 ### Known issues
-- Not played by hand yet; the sound has been measured but not listened to.
+- Played by hand only in Act I's first levels, by one player; the sound has had no full listening check.
 - The Windows build has been run on one Windows 11 PC only; a gamepad works there, display scaling is not checked.
 - Movies are not exercised.
