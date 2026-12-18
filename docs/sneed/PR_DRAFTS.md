@@ -1,6 +1,30 @@
 # Pull request drafts (not opened)
 
-Target: TheBozos/ChampionsOfNorrath_Recomp, `master`.
+Target: TheBozos/ChampionsOfNorrath_Recomp, `master`. Updated 18 December 2026.
+
+## Opening them
+
+Each link opens GitHub's new pull request form. Paste the title and description from the matching section below. A branch with something under "After" also shows those branches' commits until they are merged, so open it once they are in.
+
+Merged in this order, the code and `README.md` have no conflicts. `CHANGELOG.md` does from number 10 on, because several branches add a line at the same spot: keep all the lines.
+
+| Order | Branch | After | Link |
+|---|---|---|---|
+| 1 | `fix/windows-drive-paths` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/windows-drive-paths?expand=1) |
+| 2 | `fix/world-texture-dedup` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/world-texture-dedup?expand=1) |
+| 3 | `fix/sound-timing` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/sound-timing?expand=1) |
+| 4 | `fix/automap-callbacks` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/automap-callbacks?expand=1) |
+| 5 | `fix/automap-tiles` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/automap-tiles?expand=1) |
+| 6 | `fix/object-draw-order` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/object-draw-order?expand=1) |
+| 7 | `fix/far-depth` | `fix/object-draw-order` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/far-depth?expand=1) |
+| 8 | `fix/memory-card-saves` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/memory-card-saves?expand=1) |
+| 9 | `fix/save-menu` | `fix/memory-card-saves` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/save-menu?expand=1) |
+| 10 | `fix/inventory-icons` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/inventory-icons?expand=1) |
+| 11 | `fix/menu-bar-lines` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/menu-bar-lines?expand=1) |
+| 12 | `fix/font-edges` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/font-edges?expand=1) |
+| 13 | `fix/inventory-character` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/inventory-character?expand=1) |
+| 14 | `fix/menu-fade` | `fix/inventory-character` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/menu-fade?expand=1) |
+| 15 | `fix/hud-brightness` | `fix/menu-fade`, `fix/automap-tiles` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/hud-brightness?expand=1) |
 
 ---
 
@@ -20,7 +44,7 @@ _Requested by **sneed**_
 - **File:** `tools/con_irx_images.py`
 - **Verified:** the build failed before and completes after; the game starts and reaches the title menu with sound.
 
-**Docs:** updates the matching status in `README.md` and adds a line to `CHANGELOG.md`.
+**Docs:** `README.md` lists Windows 11 as built and run, in the status table and the requirements; `CHANGELOG.md` gets the fix and updated known issues.
 
 **Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
 
@@ -50,10 +74,9 @@ _Requested by **sneed**_
 | Pictures a second | about 24 | 60 |
 | GPU time per picture | 38.8 to 39.4 ms | 1.1 to 1.5 ms |
 
-  
 - **Ruled out:** render resolution (the same cost at 1.0, 0.5 and 0.25). Sharing the level-geometry textures the same way made no measurable difference, so I removed that part.
 
-**Docs:** updates the matching status in `README.md` and adds a line to `CHANGELOG.md`.
+**Docs:** `README.md` marks the window as working at 60 frames a second and played by hand in Act I's first levels; `CHANGELOG.md` gets a line.
 
 **Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
 
@@ -115,7 +138,7 @@ Three separate 2D fixes, one commit each.
 <!-- claude-projects-attribution -->
 _Requested by **sneed**_
 
-Builds on `fix/inventory-icons` and should go in after it.
+**Comes after:** `fix/inventory-icons`; this branch contains it.
 
 - **Symptom:** the arch on the right of the inventory is empty.
 - **Cause:** the game draws in numbered layers: the arch is 2D at layer 0, the character a 3D model at layer 4 (`inventoryDrawPlayer`, 0x1ad198), so the character stands in front. The port drew all 3D first and then all 2D on top, so the arch covered the character.
@@ -195,7 +218,7 @@ Two fixes, one commit each.
 - **Cost:** loading Gnomehub spends about a second longer on the loading screen, because disc reads take their real time.
 - **Limit:** the 59.94 Hz display case is not tested.
 
-**Docs:** updates the matching status in `README.md` and adds a line to `CHANGELOG.md`.
+**Docs:** `README.md` marks the window held to real time as working and updates the sound and frame loop rows; `CHANGELOG.md` gets a line.
 
 **Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
 
@@ -218,7 +241,7 @@ _Requested by **sneed**_
 - **Cause:** objects like this are in draw layer 0. The port drew all of layer 0 before the level, as it must for the sky. But the level's pieces are in layer 0 too, and the game draws a layer last submitted first (`drawAddToList`, 0x15eb80): the sky, the level, then the objects. The pedestal's stone blends with what is behind it, so it took the empty background's colour, and its depth then kept the floor out.
 - **Fix:** a layer-0 model goes behind the level only if it was submitted after the level's pieces (the sky). Otherwise it is drawn over them.
 - **Files:** `runtime/con_characters.cpp`, `runtime/con_world.cpp`, `runtime/con_world.h`
-- **Verified:** at the player's own save state the pedestal is solid stone. It was wrong in the build from before all these changes too. Start-up, menus, the load screen, the inventory, Kelethin and the start of Gnomehub look the same as before.
+- **Verified:** at the player's own save state the pedestal is solid stone. Start-up, menus, the load screen, the inventory, Kelethin and the start of Gnomehub look the same as before.
 
 **Docs:** updates the matching status in `README.md` and adds a line to `CHANGELOG.md`.
 
@@ -439,6 +462,8 @@ _Requested by **sneed**_
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ````
+
+---
 
 ## fix/automap-callbacks
 

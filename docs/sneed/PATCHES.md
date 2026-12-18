@@ -1,10 +1,12 @@
 # Changes to the local copy of ChampionsOfNorrath_Recomp
 
-Base: upstream `master` at 8543204. Last updated 17 December 2026.
+Base: upstream `master` at 8543204. Last updated 18 December 2026.
 
-- The playable copy (`ChampionsOfNorrath_Recomp`) holds all of these changes, uncommitted. I checked that its source equals all the branches merged; they merge without conflicts.
+- The playable copy (`ChampionsOfNorrath_Recomp`) holds all of these code changes, uncommitted, on `master`. I checked that its source equals `all-fixes`; its README, changelog and one test are still upstream's. The branches' code and README merge without conflicts; `CHANGELOG.md` can conflict, because several branches add a line at the same spot (keep all the lines).
 - Every branch is pushed to https://github.com/SneedVibez/ChampionsOfNorrath_Recomp. No pull request is open. The `all-fixes` branch has every fix merged, with a copy of these notes in `docs/sneed`. `_branches` is the git worktree I make them in.
-- Each branch also has a docs commit for `README.md` and `CHANGELOG.md`, covering only that fix.
+- Each branch also has a docs commit for `CHANGELOG.md`, and for `README.md` where its status changes, covering only that fix.
+- On 18 December the README's status was corrected: 60 frames a second in the window is marked as working (`fix/world-texture-dedup`, `fix/sound-timing`) and Windows 11 is listed as supported (`fix/windows-drive-paths`). Only documentation changed, so there is no new build.
+- The drafts in `PR_DRAFTS.md` have a link for opening each pull request, in the order to open them.
 - The program from before these fixes is `ChampionsOfNorrath_Recomp\build\release\norrath_before_fixes.exe`.
 
 | # | Change | Branch | Commit |
