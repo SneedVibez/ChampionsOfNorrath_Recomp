@@ -79,7 +79,7 @@ builds on a BozoEngine checkout instead. Fixes made for this port that are not s
 
 ## Requirements
 
-- Linux (developed on Arch). Windows is the goal: its build runs under Wine, and has not been tried on Windows itself yet.
+- Linux (developed on Arch) or Windows (built and run on Windows 11 with MSYS2 UCRT64)
 - CMake 3.21+, Ninja, Clang or GCC with C++20, Python 3
 - FFmpeg development libraries for BozoEngine's movie decoder (`BOZO_FFMPEG_ROOT` names a folder of them)
 - Your own copy of `SLUS-20565` as a disc image
