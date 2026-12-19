@@ -32,6 +32,9 @@ namespace con::overlay
         constexpr int32_t kFieldMode = -0x3544, kFullHeightMode = -0x357c;
         constexpr float kOriginX = 2048.0f - 320.0f, kOriginY = 2048.0f - 224.0f;
         constexpr size_t kMaxCached = 4096;
+        // coreStartLoadingScreen's copies of its six pictures' headers, drawn by the loading thread.
+        constexpr uint32_t kLoadingHeaders = 0x008dd280u, kLoadingHeadersEnd = 0x008dd400u;
+        constexpr uint16_t kRelocated = 0xa7fb;
 
         std::unordered_map<uint64_t, std::shared_ptr<const bozo::render::Texture>> g_textures;
 
@@ -59,17 +62,49 @@ namespace con::overlay
                             &stacked[size_t(y / 2 + (y & 1) * field) * texture.width], texture.width * 4u);
         }
 
+        // The loading screen draws its pictures once from their lump, with the display blank, and frees it: the GS keeps them.
+        // So are they kept here, by where their packets were. Read again, they would be whatever is loaded over them; and their
+        // copied headers stay where they are, so one loading screen's pictures would be taken for the next one's.
+        std::unordered_map<uint32_t, std::shared_ptr<const bozo::render::Texture>> g_kept;
+
+        uint32_t packetOf(const uint8_t *rdram, uint32_t address)
+        {
+            const uint32_t packet = guest<uint32_t>(rdram, address + 0x10);
+            return (guest<uint16_t>(rdram, address + 0xa) == kRelocated ? packet : address + packet) & 0x1ffffffu;
+        }
+
         std::shared_ptr<const bozo::render::Texture> lookUp(const uint8_t *rdram, const R5900Context *ctx, uint32_t address,
                                                            bool byField = true)
         {
             address &= 0x1ffffffu;
+            const bool loading = address >= kLoadingHeaders && address < kLoadingHeadersEnd;
             uint16_t flags;
             std::memcpy(&flags, rdram + address + 8, 2);
             const bool interleave = byField && (flags & kStoredAsFields) &&
                                     ((gpWord(rdram, ctx, kFieldMode) & 0xff) || gpWord(rdram, ctx, kFullHeightMode));
-            const uint64_t key = con::textures::lumpKey(rdram, address) ^ uint64_t(interleave);
-            if (const auto found = g_textures.find(key); found != g_textures.end())
+            const uint32_t kept = packetOf(rdram, address) ^ uint32_t(interleave);
+            uint64_t key = con::textures::lumpKey(rdram, address) ^ uint64_t(interleave);
+            if (loading) {
+                if (const auto found = g_kept.find(kept); found != g_kept.end() && found->second->width == guest<uint16_t>(rdram, address) &&
+                                                          found->second->height == guest<uint16_t>(rdram, address + 2))
+                    return found->second;
+                // A state saved on a loading screen: no more than its memory is left. Told from the next one's by size.
+                key ^= (uint64_t(guest<uint32_t>(rdram, address)) << 32 | kept) * 0x9e3779b97f4a7c15ull;
+            }
+            const auto keep = [&](const std::shared_ptr<const bozo::render::Texture> &texture) {
+                if (loading || int32_t(gpWord(rdram, ctx, kDisplayBlank)) <= 0)
+                    return;
+                if (g_kept.size() >= 64)
+                    g_kept.clear();
+                g_kept[kept] = texture;
+                // The thread draws some of them whole, whatever their flags say.
+                if (interleave)
+                    lookUp(rdram, ctx, address, false);
+            };
+            if (const auto found = g_textures.find(key); found != g_textures.end()) {
+                keep(found->second);
                 return found->second;
+            }
             auto texture = std::make_shared<bozo::render::Texture>();
             if (!con::textures::decodeLump(rdram, address, *texture))
                 return nullptr;
@@ -80,6 +115,7 @@ namespace con::overlay
             if (g_textures.size() >= kMaxCached)
                 g_textures.clear();
             g_textures[key] = texture;
+            keep(texture);
             return texture;
         }
 
@@ -394,5 +430,6 @@ namespace con::overlay
         g_pending.clear();
         g_fontPending.clear();
         g_textures.clear();
+        g_kept.clear();
     }
 }
