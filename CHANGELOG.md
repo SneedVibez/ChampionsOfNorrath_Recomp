@@ -59,6 +59,7 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   strongest light anew every frame.
 - A torch under a floor (the stairs down in the goblins' cave) no longer shows its glow through that floor. The
   original's drawing code lifts it out the same way.
+- Each loading screen shows its own character, whole, rather than pieces of an earlier one.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Saving works: the game takes any memory card descriptor but 0 as an error, and the first file now gets 0.
 - Saves show the date and time they were made, newest first, instead of all 18 June 2001; the save menu no longer shows half
