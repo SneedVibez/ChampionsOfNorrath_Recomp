@@ -26,6 +26,7 @@ Merged in this order, the code and `README.md` have no conflicts. `CHANGELOG.md`
 | 14 | `fix/menu-fade` | `fix/inventory-character` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/menu-fade?expand=1) |
 | 15 | `fix/hud-brightness` | `fix/menu-fade`, `fix/automap-tiles` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/hud-brightness?expand=1) |
 | 16 | `fix/barrel-shadow` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/barrel-shadow?expand=1) |
+| 17 | `fix/glow-through-floor` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/glow-through-floor?expand=1) |
 
 ---
 
@@ -508,6 +509,34 @@ _Requested by **sneed**_
 - **Verified:** at a barrel beside a torch in the goblin cave, the game's own choice changed 449 times in 100 seconds; the new rule, run over the same light readings, changes once. Pictures over 40 seconds show the shadow jumping before and holding still after.
 
 **Differs from the original on purpose.** If you would rather keep the game's own choice, close this one; nothing else depends on it.
+
+**Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/glow-through-floor
+
+**Title:** Keep a covered torch's glow behind the floor
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+- **Symptom:** at the stairs down to the next level in the goblin cave, a yellow blob of torch light shows on top of the floor beside the stairwell.
+- **Cause:** a torch hangs inside the stairwell, 17 units below the floor. The game draws every torch's glow 25 units nearer the camera than the torch is (`msg_draw__5Torch`, 0x230030, and `drawSingleParticles`, 0x1820f8), so that the wall it hangs on does not cut the glow. Here that lifts the glow out through the floor. This is the game's own code and the port does the same sums, so the original should show it too; I have not seen it on a PS2 or an emulator.
+- **Fix:** before drawing a glow, the port checks whether the level's floor or walls cover the light from the camera close by. If they do, the glow stays where the light is, and the floor hides it. All other glows are drawn as before.
+- **Files:** `runtime/con_particles.cpp`, `runtime/con_world.cpp`, `runtime/con_world.h`
+- **Verified:** pictures of the stairs from four places, nine moments each: the blob is there before and gone after, and nothing else in the picture changes. In 13 other places (the caves, the forest and Kelethin) with glows on screen or near it, only one more glow is affected, a torch behind a wall, and the picture there is the same.
+- **Left as it is:** a few tiny sparks still rise out of the floor there. They are the flame's own embers, drawn at their true place.
+
+**Differs from the original on purpose.** If you would rather keep the game's own drawing, close this one; nothing else depends on it.
 
 **Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
 

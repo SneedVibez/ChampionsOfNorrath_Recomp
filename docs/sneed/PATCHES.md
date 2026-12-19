@@ -33,6 +33,7 @@ Base: upstream `master` at 8543204. Last updated 19 December 2026.
 | 20 | Picture stuck on entering a shop | `fix/menu-fade` (caused by 15, fixed in the same branch) | ed52f6d |
 | 21 | The game closes at random with the map on screen | `fix/automap-callbacks` | 619083c |
 | 22 | A barrel's shadow flickers near a torch | `fix/barrel-shadow` | 9b19814 |
+| 23 | A torch's glow shows through the floor at the cave stairs | `fix/glow-through-floor` | a40707c |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -248,6 +249,16 @@ Base: upstream `master` at 8543204. Last updated 19 December 2026.
 - **Verified:** at a barrel beside a torch in the goblin cave, the game's own choice changed 449 times in 100 seconds; the new rule, run over the same light readings, changes once. Pictures over 40 seconds show the shadow jumping before and holding still after.
 - **Differs from the original on purpose:** this is a steadier picture, not a correction.
 
+## 23. A torch's glow shows through the floor at the cave stairs
+
+- **Symptom:** at the stairs down to the next level in the goblin cave, a yellow blob of torch light shows on top of the floor beside the stairwell.
+- **Cause:** a torch hangs inside the stairwell, 17 units below the floor. The game draws every torch's glow 25 units nearer the camera than the torch is (`msg_draw__5Torch`, 0x230030, and `drawSingleParticles`, 0x1820f8), so that the wall it hangs on does not cut the glow. Here that lifts the glow out through the floor. This is the game's own code and the port does the same sums, so the original should show it too; I have not seen it on a PS2 or an emulator.
+- **Fix:** before drawing a glow, the port checks whether the level's floor or walls cover the light from the camera close by. If they do, the glow stays where the light is, and the floor hides it. All other glows are drawn as before.
+- **Files:** `runtime/con_particles.cpp`, `runtime/con_world.cpp`, `runtime/con_world.h`
+- **Verified:** pictures of the stairs from four places, nine moments each: the blob is there before and gone after, and nothing else in the picture changes. In 13 other places (the caves, the forest and Kelethin) with glows on screen or near it, only one more glow is affected, a torch behind a wall, and the picture there is the same.
+- **Left as it is:** a few tiny sparks still rise out of the floor there. They are the flame's own embers, drawn at their true place.
+- **Differs from the original on purpose:** this hides something the original's code draws.
+
 ---
 
 ## Known issues
@@ -294,3 +305,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `shop_1_before.png`, `shop_2_after.png`: change 20
 - `forest_cutscene_after.png`: change 21, the cutscene from start to near its end
 - `barrel_shadow_1_before.png`, `barrel_shadow_2_after.png`: change 22, the same barrel at six moments each
+- `torch_floor_1_before.png`, `torch_floor_2_after.png`: change 23, the stairs in the goblin cave
