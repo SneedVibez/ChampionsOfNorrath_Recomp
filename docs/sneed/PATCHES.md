@@ -272,7 +272,7 @@ Found but not fixed:
 Not bugs:
 - The soft dark bands across Kelethin's planks are painted into the disc's own floor textures.
 - **A second shadow near a torch:** the game's own code gives a character a shadow from each of the three nearest lights, and one from the level's light.
-- **Blurry armour on the floor:** the game has separate models for armour lying on the floor (`pickup_leather_body` and so on). Their textures on the disc are 128 pixels wide, 8 to 18 high, with 16 colours. The port reads them whole and the models' texture coordinates fit them exactly, so no larger version is being missed. The Video tab's 4x texture upscaling makes almost no difference. Sharper ones would have to be drawn, as a texture pack.
+- **Blurry items on the floor:** the game has separate, simpler models for things lying on the floor (`pickup_leather_body`, `claymore1` and so on, in `EQUIPMNT.LMP`), with textures 128 pixels wide or less. The port draws them as they are. The full-sized versions worn and held by characters are also on the disc (`EQCACHE.DAT` for armour, `WCACHE.DAT` for weapons), up to about 510 x 470 pixels. Their textures are laid out differently, so the model has to be swapped together with its texture. Not done in the port; `ground_items_compare.png` shows both.
 
 Confirmed by the player on 16 December 2026: the far save point (change 10) looks right, the music (changes 8 and 9) sounds OK so far, and a controller works on Windows. They also compared with a PS2 emulator for changes 12 and 13.
 
