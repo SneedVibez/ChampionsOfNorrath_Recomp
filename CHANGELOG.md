@@ -41,6 +41,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - Fire glows draw behind the flames so the translucent glow no longer dims the bright centre.
 - Timed controller presses release the same pad that received the input.
 - Water levels no longer abort (the water simulation is stepped natively).
+- A torch under a floor (the stairs down in the goblins' cave) no longer shows its glow through that floor. The
+  original's drawing code lifts it out the same way.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Sound effects: the reverb's echo and delay settings are kept for the echo and delay modes only, as the console's
   library does (BozoEngine 0.7.63, which the build now downloads).
