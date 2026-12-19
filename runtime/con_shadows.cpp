@@ -9,9 +9,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace con::shadows
@@ -22,6 +24,8 @@ namespace con::shadows
         constexpr uint32_t kViewProjection = 0x0037ef30u, kView = 0x0037ef00u;
         constexpr int32_t kShadowScale = -0x3970, kShadowBrightness = -0x395c;
         constexpr float kSkew = 1.0f / 384.0f, kNudge = 12.0f;
+        constexpr uint32_t kShadowLights = 0x004fbf80u; // lightCharacterShadow's last three lights, nearest first
+        constexpr uint32_t kDirectional = 3;            // its fourth shadow is the level's directional light's
 
         template <typename T>
         T guest(const uint8_t *rdram, uint32_t address)
@@ -142,6 +146,61 @@ namespace con::shadows
                 out[i] = sum[i * 3] | sum[i * 3 + 1] << 8 | sum[i * 3 + 2] << 16 | 0x80000000u;
         }
 
+        // An object that asks for one shadow (a barrel) gets its strongest light's. A torch's reach and place waver with its
+        // flame, so where it is about as strong as the level's own light the game goes from one to the other several times
+        // a second, and the shadow jumps. Here the strongest is the one that is so on average, and by a margin.
+        struct Choice
+        {
+            struct Light
+            {
+                uint32_t light = 0;
+                float strength = 0.0f;
+                bool seen = false;
+            };
+            std::vector<Light> lights;
+            uint32_t chosen = 0;
+            uint64_t drawn = 0;
+        };
+
+        std::unordered_map<uint64_t, Choice> g_choices;
+        uint64_t g_draws = 0;
+
+        uint32_t steadiest(uint64_t object, const std::array<uint32_t, 4> &lights, const std::array<int32_t, 4> &strengths)
+        {
+            constexpr float kRate = 1.0f / 128.0f, kMargin = 2.0f;
+            constexpr size_t kKept = 1024;
+            ++g_draws;
+            if (g_choices.size() > kKept)
+                std::erase_if(g_choices, [](const auto &entry) { return g_draws - entry.second.drawn > kKept; });
+            const auto [found, fresh] = g_choices.try_emplace(object);
+            Choice &choice = found->second;
+            choice.drawn = g_draws;
+            for (auto &known : choice.lights)
+                known.seen = false;
+            std::array<float, 4> average{};
+            uint32_t best = kDirectional, held = 4;
+            for (uint32_t i = 0; i < 4; ++i) {
+                if (i != kDirectional && !lights[i])
+                    continue;
+                auto known = std::find_if(choice.lights.begin(), choice.lights.end(), [&](const auto &l) { return l.light == lights[i]; });
+                if (known == choice.lights.end())
+                    known = choice.lights.insert(known, {lights[i], float(strengths[i]), true});
+                known->seen = true;
+                known->strength += (float(strengths[i]) - known->strength) * kRate;
+                average[i] = known->strength;
+                if (lights[i] == choice.chosen)
+                    held = i;
+            }
+            for (uint32_t i = 0; i < kDirectional; ++i)
+                if (lights[i] && average[i] > average[best])
+                    best = i;
+            std::erase_if(choice.lights, [](const auto &l) { return !l.seen; });
+            if (!fresh && held < 4 && average[best] <= average[held] + kMargin)
+                best = held;
+            choice.chosen = lights[best];
+            return best;
+        }
+
         std::array<float, 4> project(const float (&m)[16], const std::array<float, 3> &p)
         {
             std::array<float, 4> clip{};
@@ -171,10 +230,24 @@ namespace con::shadows
         std::memcpy(vp, rdram + kViewProjection, sizeof(vp));
         const std::array<float, 3> axis{guest<float>(rdram, kView + 8), guest<float>(rdram, kView + 0x14), guest<float>(rdram, kView + 0x20)};
         const auto joints = readPose(rdram, state);
+        const bool single = guest<int32_t>(rdram, sp + 0x21c) != 0;
+        uint32_t only = 0;
+        if (single) {
+            std::array<uint32_t, 4> lights{};
+            std::array<int32_t, 4> strengths{};
+            for (uint32_t i = 0; i < 4; ++i) {
+                lights[i] = i == kDirectional ? 0u : guest<uint32_t>(rdram, kShadowLights + i * 4);
+                strengths[i] = guest<int8_t>(rdram, sp + 0xa2 + i * 3);
+            }
+            uint64_t object = header;
+            for (const float at : position)
+                object = (object ^ std::bit_cast<uint32_t>(at)) * 0x100000001b3ull;
+            only = steadiest(object, lights, strengths);
+        }
         for (uint32_t light = 0; light < 4; ++light) {
             const int8_t dxRaw = guest<int8_t>(rdram, sp + 0xa0 + light * 3), dyRaw = guest<int8_t>(rdram, sp + 0xa1 + light * 3);
             const int8_t intensity = guest<int8_t>(rdram, sp + 0xa2 + light * 3);
-            if (intensity < threshold)
+            if (single ? light != only || intensity < 1 : intensity < threshold)
                 continue;
             const float dx = -float(dxRaw), dy = -float(dyRaw);
             const float lift = position[2] - ground, a = 42.0f * scale;
@@ -232,4 +305,10 @@ namespace con::shadows
     size_t pending() { return g_shadows.size(); }
 
     void clear() { g_shadows.clear(); }
+
+    void stateLoaded()
+    {
+        clear();
+        g_choices.clear();
+    }
 }

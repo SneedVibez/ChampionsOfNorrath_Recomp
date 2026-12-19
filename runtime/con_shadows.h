@@ -11,4 +11,5 @@ namespace con::shadows
     void submit();
     size_t pending();
     void clear();
+    void stateLoaded();
 }
