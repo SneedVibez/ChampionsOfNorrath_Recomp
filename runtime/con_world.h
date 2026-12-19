@@ -3,6 +3,7 @@
 #include "bozo/port.h"
 #include "bozo/render/texture.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -12,6 +13,9 @@ namespace con::world
     void setDiscImage(const std::string &path);
     // Whether a piece of the level has been drawn this frame.
     bool levelQueued();
+    // How far along the way from one point to another the level's own solid surfaces drawn this frame are first met, as a
+    // part of it: 1 and up is not at all. Those met before `skip` do not count.
+    float firstSurface(const std::array<float, 3> &from, const std::array<float, 3> &to, float skip);
     void drawChunk(const uint8_t *rdram, const R5900Context *ctx);
     void drawModel(const uint8_t *rdram, const R5900Context *ctx);
     void drawWater(const uint8_t *rdram, const R5900Context *ctx);

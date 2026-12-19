@@ -57,6 +57,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
 - The game no longer stops at random while the automap is on screen ("native strcmp ... outside guest memory").
 - A barrel's shadow no longer jumps from side to side near a torch. This is steadier than the original, which picks the
   strongest light anew every frame.
+- A torch under a floor (the stairs down in the goblins' cave) no longer shows its glow through that floor. The
+  original's drawing code lifts it out the same way.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Saving works: the game takes any memory card descriptor but 0 as an error, and the first file now gets 0.
 - Saves show the date and time they were made, newest first, instead of all 18 June 2001; the save menu no longer shows half
