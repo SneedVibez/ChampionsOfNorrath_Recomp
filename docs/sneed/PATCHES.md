@@ -34,6 +34,7 @@ Base: upstream `master` at 8543204. Last updated 19 December 2026.
 | 21 | The game closes at random with the map on screen | `fix/automap-callbacks` | 619083c |
 | 22 | A barrel's shadow flickers near a torch | `fix/barrel-shadow` | 9b19814 |
 | 23 | A torch's glow shows through the floor at the cave stairs | `fix/glow-through-floor` | a40707c |
+| 24 | Edges and wrong pieces on loading screens | `fix/loading-screen` (on top of `fix/inventory-icons`) | 93d5e20 |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -259,6 +260,15 @@ Base: upstream `master` at 8543204. Last updated 19 December 2026.
 - **Left as it is:** a few tiny sparks still rise out of the floor there. They are the flame's own embers, drawn at their true place.
 - **Differs from the original on purpose:** this hides something the original's code draws.
 
+## 24. Edges and wrong pieces on loading screens
+
+- **Symptom:** loading screens show hard vertical edges through the character: a strip where its two halves overlap or leave a gap, or a half missing.
+- **Cause:** `coreStartLoadingScreen` (0x2cdb80) picks one of five characters at random, draws its pictures once, keeps copies of their headers in fixed places and frees the pictures. On the PS2 they stay in video memory. The port went back to the freed memory for them, and told pictures apart in a way that does not change from one loading screen to the next. So it drew an earlier character spaced for the new one's width, or found the second half already overwritten.
+- **Fix:** the port keeps the pictures when the game first draws them, and the loading screen uses those.
+- **Files:** `runtime/con_overlay.cpp`
+- **Verified:** ten runs of two level changes in a row, with the old and new build. Old: in five runs the second screen repeats the first character with a gap between its halves, and in two others the archer is cut off at a vertical edge. New: every screen shows one whole character, with no edges.
+- **Left as it is:** the characters look soft because the disc's pictures are small (each half is 160 to 205 pixels wide) and the game stretches them to twice their width.
+
 ---
 
 ## Known issues
@@ -272,7 +282,7 @@ Found but not fixed:
 Not bugs:
 - The soft dark bands across Kelethin's planks are painted into the disc's own floor textures.
 - **A second shadow near a torch:** the game's own code gives a character a shadow from each of the three nearest lights, and one from the level's light.
-- **Blurry items on the floor:** the game has separate, simpler models for things lying on the floor (`pickup_leather_body`, `claymore1` and so on, in `EQUIPMNT.LMP`), with textures 128 pixels wide or less. The port draws them as they are. The full-sized versions worn and held by characters are also on the disc (`EQCACHE.DAT` for armour, `WCACHE.DAT` for weapons), up to about 510 x 470 pixels. Their textures are laid out differently, so the model has to be swapped together with its texture. Not done in the port; `ground_items_compare.png` shows both.
+- **Blurry items on the floor:** the game has separate, simpler models for things lying on the floor (`pickup_leather_body`, `claymore1` and so on, in `EQUIPMNT.LMP`), with textures 128 pixels wide or less. The port draws them as they are. The full-sized versions worn and held by characters are also on the disc (`EQCACHE.DAT` for armour, `WCACHE.DAT` for weapons), up to about 510 x 470 pixels. Their textures are laid out differently, so the model has to be swapped together with its texture. On the backlog, not done in the port; `ground_items_compare.png` shows both.
 
 Confirmed by the player on 16 December 2026: the far save point (change 10) looks right, the music (changes 8 and 9) sounds OK so far, and a controller works on Windows. They also compared with a PS2 emulator for changes 12 and 13.
 
@@ -306,3 +316,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `forest_cutscene_after.png`: change 21, the cutscene from start to near its end
 - `barrel_shadow_1_before.png`, `barrel_shadow_2_after.png`: change 22, the same barrel at six moments each
 - `torch_floor_1_before.png`, `torch_floor_2_after.png`: change 23, the stairs in the goblin cave
+- `loading_screen_1_before.png`, `loading_screen_2_after.png`: change 24, the same loading screen before and after

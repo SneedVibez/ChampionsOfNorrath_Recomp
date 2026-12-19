@@ -27,6 +27,7 @@ Merged in this order, the code and `README.md` have no conflicts. `CHANGELOG.md`
 | 15 | `fix/hud-brightness` | `fix/menu-fade`, `fix/automap-tiles` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/hud-brightness?expand=1) |
 | 16 | `fix/barrel-shadow` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/barrel-shadow?expand=1) |
 | 17 | `fix/glow-through-floor` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/glow-through-floor?expand=1) |
+| 18 | `fix/loading-screen` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/loading-screen?expand=1) |
 
 ---
 
@@ -537,6 +538,32 @@ _Requested by **sneed**_
 - **Left as it is:** a few tiny sparks still rise out of the floor there. They are the flame's own embers, drawn at their true place.
 
 **Differs from the original on purpose.** If you would rather keep the game's own drawing, close this one; nothing else depends on it.
+
+**Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/loading-screen
+
+**Title:** Keep the loading screen's pictures after their lump is freed
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+- **Symptom:** loading screens show hard vertical edges through the character: a strip where its two halves overlap or leave a gap, or a half missing.
+- **Cause:** `coreStartLoadingScreen` (0x2cdb80) picks one of five characters at random, draws its pictures once, keeps copies of their headers in fixed places and frees the pictures. On the PS2 they stay in video memory. The port went back to the freed memory for them, and told pictures apart in a way that does not change from one loading screen to the next. So it drew an earlier character spaced for the new one's width, or found the second half already overwritten.
+- **Fix:** the port keeps the pictures when the game first draws them, and the loading screen uses those.
+- **Files:** `runtime/con_overlay.cpp`
+- **Verified:** ten runs of two level changes in a row, with the old and new build. Old: in five runs the second screen repeats the first character with a gap between its halves, and in two others the archer is cut off at a vertical edge. New: every screen shows one whole character, with no edges.
+- **Left as it is:** the characters look soft because the disc's pictures are small (each half is 160 to 205 pixels wide) and the game stretches them to twice their width.
 
 **Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
 
