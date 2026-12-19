@@ -60,6 +60,8 @@ namespace con::world
             bool environment = false;
             std::vector<std::array<float, 3>> local, stored;
             std::array<float, 3> low{}, high{};
+            bool solid = false;
+            std::array<float, 3> least{}, most{};
             std::vector<bozo::render::Vertex> lit;
             con::lights::ChunkLights litBy;
         };
@@ -348,6 +350,18 @@ namespace con::world
                          float(source->height), mesh->vertices, normals);
             if (mesh->normals.size() != mesh->vertices.size())
                 mesh->environment = false;
+            mesh->solid = !blended && !mesh->vertices.empty();
+            if (mesh->solid) {
+                const auto &first = mesh->vertices.front();
+                mesh->least = mesh->most = {first.x, first.y, first.z};
+                for (const auto &v : mesh->vertices) {
+                    const std::array<float, 3> p{v.x, v.y, v.z};
+                    for (uint32_t k = 0; k < 3; ++k) {
+                        mesh->least[k] = std::min(mesh->least[k], p[k]);
+                        mesh->most[k] = std::max(mesh->most[k], p[k]);
+                    }
+                }
+            }
             for (auto &p : mesh->local)
                 p = {(p[0] + float(chunk.tx)) / 16.0f, (p[1] + float(chunk.ty)) / 16.0f, (p[2] + float(chunk.tz)) / 16.0f};
             if (!mesh->local.empty()) {
@@ -363,6 +377,38 @@ namespace con::world
     }
 
     void setDiscImage(const std::string &path) { g_discImage = path; }
+
+    float firstSurface(const std::array<float, 3> &from, const std::array<float, 3> &to, float skip)
+    {
+        using Vector = std::array<float, 3>;
+        const auto minus = [](const Vector &a, const Vector &b) { return Vector{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
+        const auto dot = [](const Vector &a, const Vector &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        const auto cross = [](const Vector &a, const Vector &b) {
+            return Vector{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        };
+        const Vector way = minus(to, from);
+        float nearest = 1.0f;
+        for (const Queued &queued : g_queue) {
+            const Mesh &mesh = *queued.mesh;
+            bool apart = !mesh.solid;
+            for (uint32_t k = 0; k < 3 && !apart; ++k)
+                apart = std::max(from[k], to[k]) < mesh.least[k] || std::min(from[k], to[k]) > mesh.most[k];
+            if (apart)
+                continue;
+            for (size_t i = 0; i + 2 < mesh.vertices.size(); i += 3) {
+                const auto corner = [&](size_t n) { return Vector{mesh.vertices[i + n].x, mesh.vertices[i + n].y, mesh.vertices[i + n].z}; };
+                const Vector a = corner(0), ab = minus(corner(1), a), ac = minus(corner(2), a), across = cross(way, ac);
+                const float size = dot(ab, across);
+                if (std::fabs(size) < 1e-6f)
+                    continue;
+                const Vector start = minus(from, a), turned = cross(start, ab);
+                const float u = dot(start, across) / size, v = dot(way, turned) / size, at = dot(ac, turned) / size;
+                if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f && at > skip && at < nearest)
+                    nearest = at;
+            }
+        }
+        return nearest;
+    }
 
     namespace
     {
