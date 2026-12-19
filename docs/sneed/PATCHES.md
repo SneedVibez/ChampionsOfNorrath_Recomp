@@ -1,6 +1,6 @@
 # Changes to the local copy of ChampionsOfNorrath_Recomp
 
-Base: upstream `master` at 8543204. Last updated 18 December 2026.
+Base: upstream `master` at 8543204. Last updated 19 December 2026.
 
 - The playable copy (`ChampionsOfNorrath_Recomp`) holds all of these code changes, uncommitted, on `master`. I checked that its source equals `all-fixes`; its README, changelog and one test are still upstream's. The branches' code and README merge without conflicts; `CHANGELOG.md` can conflict, because several branches add a line at the same spot (keep all the lines).
 - Every branch is pushed to https://github.com/SneedVibez/ChampionsOfNorrath_Recomp. No pull request is open. The `all-fixes` branch has every fix merged, with a copy of these notes in `docs/sneed`. `_branches` is the git worktree I make them in.
@@ -32,6 +32,7 @@ Base: upstream `master` at 8543204. Last updated 18 December 2026.
 | 19 | Lines and square edges around letters | `fix/font-edges` (on top of `fix/inventory-icons`) | db7690b |
 | 20 | Picture stuck on entering a shop | `fix/menu-fade` (caused by 15, fixed in the same branch) | ed52f6d |
 | 21 | The game closes at random with the map on screen | `fix/automap-callbacks` | 619083c |
+| 22 | A barrel's shadow flickers near a torch | `fix/barrel-shadow` | 9b19814 |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -238,6 +239,15 @@ Base: upstream `master` at 8543204. Last updated 18 December 2026.
 - **File:** `runtime/con_automap.cpp`
 - **Verified:** from the player's own save. Before, 1 of 20 timed arrivals in the forest crashed, as did both the original port and the fixed versions from one fixed starting point. After, 50 of 50 got through, and so did the one that crashed. The cutscene plays to its end (about two minutes) with all its characters, and the level was played on past the goblin leader into the cave.
 
+## 22. A barrel's shadow flickers near a torch
+
+- **Symptom:** a barrel's shadow flickers near a torch.
+- **Cause:** a barrel gets one shadow, from the strongest light on it (`modelDrawShadow`, 0x169848), chosen again every frame. A torch's reach and place waver with its flame (`Torch::msg_run`). Where the torch is about as strong as the level's own light, the choice goes back and forth and the shadow jumps between two places. This is the game's own code, so the original should do it too; I have not seen it on a PS2 or an emulator.
+- **Fix:** the port keeps a barrel's shadow on the light that is strongest on average over about two seconds, and changes only for one that is clearly stronger. Characters and chests, which get a shadow from each light, are unchanged.
+- **Files:** `runtime/con_shadows.cpp`, `runtime/con_shadows.h`, `runtime/con_state.cpp`
+- **Verified:** at a barrel beside a torch in the goblin cave, the game's own choice changed 449 times in 100 seconds; the new rule, run over the same light readings, changes once. Pictures over 40 seconds show the shadow jumping before and holding still after.
+- **Differs from the original on purpose:** this is a steadier picture, not a correction.
+
 ---
 
 ## Known issues
@@ -248,7 +258,10 @@ Found but not fixed:
 - **Loading:** some sound is still cut while a level loads.
 - **2D on layers 1 to 3** goes over the 3D even where the game puts it behind (see change 6).
 
-Not a bug: the soft dark bands across Kelethin's planks are painted into the disc's own floor textures.
+Not bugs:
+- The soft dark bands across Kelethin's planks are painted into the disc's own floor textures.
+- **A second shadow near a torch:** the game's own code gives a character a shadow from each of the three nearest lights, and one from the level's light.
+- **Blurry armour on the floor:** the game has separate models for armour lying on the floor (`pickup_leather_body` and so on). Their textures on the disc are 128 pixels wide, 8 to 18 high, with 16 colours. The port reads them whole and the models' texture coordinates fit them exactly, so no larger version is being missed. The Video tab's 4x texture upscaling makes almost no difference. Sharper ones would have to be drawn, as a texture pack.
 
 Confirmed by the player on 16 December 2026: the far save point (change 10) looks right, the music (changes 8 and 9) sounds OK so far, and a controller works on Windows. They also compared with a PS2 emulator for changes 12 and 13.
 
@@ -280,3 +293,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `lettering_1_before.png`, `lettering_2_after.png`: change 19, enlarged
 - `shop_1_before.png`, `shop_2_after.png`: change 20
 - `forest_cutscene_after.png`: change 21, the cutscene from start to near its end
+- `barrel_shadow_1_before.png`, `barrel_shadow_2_after.png`: change 22, the same barrel at six moments each

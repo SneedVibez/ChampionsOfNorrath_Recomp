@@ -1,6 +1,6 @@
 # Pull request drafts (not opened)
 
-Target: TheBozos/ChampionsOfNorrath_Recomp, `master`. Updated 18 December 2026.
+Target: TheBozos/ChampionsOfNorrath_Recomp, `master`. Updated 19 December 2026.
 
 ## Opening them
 
@@ -25,6 +25,7 @@ Merged in this order, the code and `README.md` have no conflicts. `CHANGELOG.md`
 | 13 | `fix/inventory-character` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/inventory-character?expand=1) |
 | 14 | `fix/menu-fade` | `fix/inventory-character` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/menu-fade?expand=1) |
 | 15 | `fix/hud-brightness` | `fix/menu-fade`, `fix/automap-tiles` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/hud-brightness?expand=1) |
+| 16 | `fix/barrel-shadow` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/barrel-shadow?expand=1) |
 
 ---
 
@@ -482,6 +483,33 @@ _Requested by **sneed**_
 - **Verified:** Before, 1 of 20 timed arrivals in the forest crashed. After, 50 of 50 got through, and so did the one that crashed. The cutscene plays to its end (about two minutes) with all its characters, and the level was played on past the goblin leader into the cave.
 
 **Docs:** adds a line in `CHANGELOG.md`.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/barrel-shadow
+
+**Title:** Keep a barrel's shadow on a steady light
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution -->
+_Requested by **sneed**_
+
+- **Symptom:** a barrel's shadow flickers near a torch.
+- **Cause:** a barrel gets one shadow, from the strongest light on it (`modelDrawShadow`, 0x169848), chosen again every frame. A torch's reach and place waver with its flame (`Torch::msg_run`). Where the torch is about as strong as the level's own light, the choice goes back and forth and the shadow jumps between two places. This is the game's own code, so the original should do it too; I have not seen it on a PS2 or an emulator.
+- **Fix:** the port keeps a barrel's shadow on the light that is strongest on average over about two seconds, and changes only for one that is clearly stronger. Characters and chests, which get a shadow from each light, are unchanged.
+- **Files:** `runtime/con_shadows.cpp`, `runtime/con_shadows.h`, `runtime/con_state.cpp`
+- **Verified:** at a barrel beside a torch in the goblin cave, the game's own choice changed 449 times in 100 seconds; the new rule, run over the same light readings, changes once. Pictures over 40 seconds show the shadow jumping before and holding still after.
+
+**Differs from the original on purpose.** If you would rather keep the game's own choice, close this one; nothing else depends on it.
+
+**Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
 
 **Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
 
