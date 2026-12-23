@@ -19,6 +19,7 @@
 #include <functional>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -427,9 +428,124 @@ namespace con::world
     }
 
     void setDiscImage(const std::string &path) { g_discImage = path; }
+
+    namespace
+    {
+        using Clip = std::array<float, 3>;
+
+        // The bounds of projected points; a side the camera's plane cuts off has none.
+        template <size_t N>
+        Part boundsOf(const std::array<Clip, N> &points)
+        {
+            constexpr float kFar = std::numeric_limits<float>::max();
+            Part part{kFar, kFar, -kFar, -kFar, kFar, -kFar};
+            for (const Clip &p : points) {
+                part.nearest = std::min(part.nearest, p[2]);
+                part.farthest = std::max(part.farthest, p[2]);
+            }
+            if (part.nearest < 1.0f) {
+                part.left = part.top = -kFar;
+                part.right = part.bottom = kFar;
+                return part;
+            }
+            for (const Clip &p : points) {
+                part.left = std::min(part.left, p[0] / p[2]);
+                part.right = std::max(part.right, p[0] / p[2]);
+                part.top = std::min(part.top, p[1] / p[2]);
+                part.bottom = std::max(part.bottom, p[1] / p[2]);
+            }
+            return part;
+        }
+
+        bool apart(const Part &a, const Part &b)
+        {
+            return a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom || a.farthest < b.nearest || a.nearest > b.farthest;
+        }
+
+        // Whether a triangle's plane is between the camera, which projects to 0, and a point.
+        bool between(const std::array<Clip, 3> &triangle, const Clip &point)
+        {
+            const auto &[a, b, c] = triangle;
+            const Clip ab{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, ac{c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+            const Clip normal{ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+            const float camera = -(normal[0] * a[0] + normal[1] * a[1] + normal[2] * a[2]);
+            const float side = normal[0] * point[0] + normal[1] * point[1] + normal[2] * point[2] + camera;
+            return camera > 0.0f ? side < 0.0f : side > 0.0f;
+        }
+
+        // Whether any of a triangle lies in a part of the view: it is cut by the part's six sides in turn.
+        bool reaches(const std::array<Clip, 3> &triangle, const Part &part)
+        {
+            std::array<Clip, 10> points{triangle[0], triangle[1], triangle[2]}, kept{};
+            size_t count = 3;
+            for (uint32_t side = 0; side < 6; ++side) {
+                const auto inside = [&](const Clip &p) {
+                    switch (side) {
+                    case 0: return p[2] - part.nearest;
+                    case 1: return part.farthest - p[2];
+                    case 2: return p[0] - part.left * p[2];
+                    case 3: return part.right * p[2] - p[0];
+                    case 4: return p[1] - part.top * p[2];
+                    default: return part.bottom * p[2] - p[1];
+                    }
+                };
+                size_t next = 0;
+                for (size_t i = 0; i < count; ++i) {
+                    const Clip &a = points[i], &b = points[(i + 1) % count];
+                    const float da = inside(a), db = inside(b);
+                    if (da >= 0.0f)
+                        kept[next++] = a;
+                    if ((da >= 0.0f) != (db >= 0.0f)) {
+                        const float t = da / (da - db);
+                        kept[next++] = {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t};
+                    }
+                }
+                if (!next)
+                    return false;
+                points = kept;
+                count = next;
+            }
+            return true;
+        }
+    }
+
+    std::vector<Projected> surfacesNear(const std::array<float, 16> &m, const Part &part)
+    {
+        const auto project = [&](float x, float y, float z) {
+            return Clip{x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[3] + y * m[7] + z * m[11] + m[15]};
+        };
+        std::vector<Projected> out;
+        for (const Queued &queued : g_queue) {
+            const Mesh &mesh = *queued.mesh;
+            if (!mesh.solid)
+                continue;
+            std::array<Clip, 8> box;
+            for (uint32_t n = 0; n < 8; ++n)
+                box[n] = project(n & 1 ? mesh.most[0] : mesh.least[0], n & 2 ? mesh.most[1] : mesh.least[1], n & 4 ? mesh.most[2] : mesh.least[2]);
+            if (apart(boundsOf(box), part))
+                continue;
+            for (size_t i = 0; i + 2 < mesh.vertices.size(); i += 3) {
+                Projected surface;
+                for (size_t n = 0; n < 3; ++n)
+                    surface.corners[n] = project(mesh.vertices[i + n].x, mesh.vertices[i + n].y, mesh.vertices[i + n].z);
+                surface.bounds = boundsOf(surface.corners);
+                if (!apart(surface.bounds, part))
+                    out.push_back(surface);
+            }
+        }
+        return out;
+    }
+
+    bool anyReaches(const std::vector<Projected> &surfaces, const Part &part, const std::array<float, 3> &point)
+    {
+        return std::any_of(surfaces.begin(), surfaces.end(), [&](const Projected &surface) {
+            return !apart(surface.bounds, part) && between(surface.corners, point) && reaches(surface.corners, part);
+        });
+    }
+
     bool levelQueued() { return !g_queue.empty(); }
 
-    float firstSurface(const std::array<float, 3> &from, const std::array<float, 3> &to, float skip)
+    float firstFloor(const std::array<float, 3> &from, const std::array<float, 3> &to, float skip)
     {
         using Vector = std::array<float, 3>;
         const auto minus = [](const Vector &a, const Vector &b) { return Vector{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
@@ -450,7 +566,8 @@ namespace con::world
                 const auto corner = [&](size_t n) { return Vector{mesh.vertices[i + n].x, mesh.vertices[i + n].y, mesh.vertices[i + n].z}; };
                 const Vector a = corner(0), ab = minus(corner(1), a), ac = minus(corner(2), a), across = cross(way, ac);
                 const float size = dot(ab, across);
-                if (std::fabs(size) < 1e-6f)
+                const Vector normal = cross(ab, ac);
+                if (std::fabs(size) < 1e-6f || normal[2] * normal[2] < 0.5f * dot(normal, normal))
                     continue;
                 const Vector start = minus(from, a), turned = cross(start, ab);
                 const float u = dot(start, across) / size, v = dot(way, turned) / size, at = dot(ac, turned) / size;

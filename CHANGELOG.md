@@ -61,6 +61,8 @@ Nothing is released yet. What the port does so far, from your own USA disc (SLUS
   original's drawing code lifts it out the same way.
 - Each loading screen shows its own character, whole, rather than pieces of an earlier one.
 - The automap has no thin dark lines where its tiles join.
+- A fire half behind a wall no longer has a grey smear of that wall in its flame. The heat haze draws it there; the
+  original's code does the same.
 - Random maps load (the game's `sqrt` uses its software doubles).
 - Saving works: the game takes any memory card descriptor but 0 as an error, and the first file now gets 0.
 - Saves show the date and time they were made, newest first, instead of all 18 June 2001; the save menu no longer shows half
