@@ -10,6 +10,7 @@
 
 #include "bozo/app/frame_pacer.h"
 #include "bozo/context.h"
+#include "bozo/ee/kernel.h"
 #include "bozo/port.h"
 #include "bozo/state.h"
 
@@ -135,30 +136,60 @@ namespace con::graphics
             return true;
         }
 
-        constexpr uint32_t kDrawWaitFinished = 0x0015faa0u, kClearColour = 0x1374u;
+        constexpr uint32_t kDrawWaitFinished = 0x0015faa0u, kDrawListClear = 0x0015fa40u, kClearColour = 0x1374u;
+
+        // The colour the game's loop (gameLoop, 0x2cf048) starts a frame on: the level's fog, or black while the inventory is
+        // open and in the two other modes it has flags for.
+        constexpr uint32_t kInventoryOpen = 0x3aabu, kBlackModes[] = {0x1370u, 0x136cu};
+        constexpr uint32_t kDisplayBlank = 0x35e4u; // frames the display stays off for
+
+        uint32_t frameColour(const uint8_t *rdram, const R5900Context *ctx)
+        {
+            const uint32_t gp = getRegU32(ctx, 28);
+            const auto word = [&](uint32_t offset) {
+                uint32_t value;
+                std::memcpy(&value, rdram + ((gp - offset) & 0x1ffffffu), 4);
+                return value;
+            };
+            if (int32_t(word(kDisplayBlank)) > 0 || rdram[(gp - kInventoryOpen) & 0x1ffffffu] || word(kBlackModes[0]) || word(kBlackModes[1]))
+                return 0x80000000u;
+            return word(kClearColour);
+        }
 
         bozo::app::FramePacer g_pacer;
         uint64_t g_frameEndCycle = 0;
-        uint64_t g_clockDebt = 0;
+        int64_t g_clockDebt = 0; // the EE clock's lead over real time in cycles (negative: its lag)
 
-        // A frame whose vblank waits accounted more than its real time leaves the EE ahead: repaid from later frames, or
-        // the EE clock, and the sound made on it, would run fast.
+        // The field the game's vblank waits last is the one the frames are held to: the display's when it is NTSC's
+        // (59.94 Hz), 1/60 s otherwise. NTSC's field with frames of 1/60 s accounted 0.1 % more than every frame took:
+        // 48,048 samples a second made for 48,000 played, the surplus squeezed out of some frames and not others.
+        void matchField(Runtime *rt)
+        {
+            const uint32_t displayUs = bozo::app::FramePacer::displayPeriodUs().load(std::memory_order_relaxed);
+            const bool ntsc = displayUs >= 16675u && displayUs <= 16700u;
+            const uint32_t numerator = ntsc ? 60000u : 60u, denominator = ntsc ? 1001u : 1u;
+            auto &kernel = bozo::port::kernel(rt);
+            if (kernel.field() != bozo::port::kEeClockHz * denominator / numerator)
+                kernel.fieldRate(numerator, denominator);
+        }
+
+        // The EE clock held to real time in whole fields: a lag shorter than a field is kept until it is one. Charged
+        // as it came, it left every later frame starting that far into its field, and one starting near the end of it
+        // missed its vblank and took two. A lead (waits longer than the frame) is repaid out of the next lag.
         void holdToRealTime(R5900Context *ctx, Runtime *rt)
         {
             g_pacer.setCap(60u);
             g_pacer.setPaced(true);
-            const uint64_t real = static_cast<uint64_t>(g_pacer.frameEnd() * static_cast<double>(bozo::port::kEeClockHz));
-            const uint64_t accounted = bozo::port::now(rt) - g_frameEndCycle;
-            if (accounted > real)
-                g_clockDebt += accounted - real;
-            else
+            const auto real = static_cast<int64_t>(g_pacer.frameEnd() * static_cast<double>(bozo::port::kEeClockHz));
+            matchField(rt);
+            const auto field = static_cast<int64_t>(bozo::port::kernel(rt).field());
+            const auto accounted = static_cast<int64_t>(bozo::port::now(rt) - g_frameEndCycle);
+            g_clockDebt = std::min(g_clockDebt + accounted - real, 2 * field);
+            if (g_clockDebt <= -field)
             {
-                uint64_t charge = real - accounted;
-                const uint64_t repaid = std::min(charge, g_clockDebt);
-                g_clockDebt -= repaid;
-                charge -= repaid;
-                if (charge)
-                    bozo::port::accountCycles(rt, ctx, charge);
+                const int64_t charge = -g_clockDebt / field * field;
+                g_clockDebt += charge;
+                bozo::port::accountCycles(rt, ctx, static_cast<uint64_t>(charge));
             }
         }
 
@@ -166,15 +197,33 @@ namespace con::graphics
         {
             if (bozo::port::realTime(rt))
                 holdToRealTime(ctx, rt);
-            uint32_t clearColour;
-            std::memcpy(&clearColour, rdram + ((getRegU32(ctx, 28) - kClearColour) & 0x1ffffffu), 4);
+            const uint32_t clearColour = frameColour(rdram, ctx);
             con::cheats::frame(rdram, ctx, rt);
             con::guestcall::frame(rdram, ctx, rt);
             con::widescreen::frame(rdram, ctx, rt);
-            con::world::endFrame(clearColour);
-            con::overlay::endFrame(rdram, ctx);
+            con::world::endFrame(rdram, ctx, clearColour);
             bozo::port::frameEnd(rt, ctx);
             g_frameEndCycle = bozo::port::now(rt);
+            ctx->pc = getRegU32(ctx, 31);
+        }
+
+        // drawListClear: the eight draw lists being built are emptied, so what was drawn this frame is not shown. The game's
+        // loop does it for the frames the world's textures are read back in (after the inventory closes, as a level starts).
+        void drawListClear(uint8_t *rdram, R5900Context *ctx, Runtime *)
+        {
+            constexpr uint32_t kRam = 0x1ffffffu, kLists = 0x00604200u, kEnds = 0x00614200u, kCount = 8u;
+            const uint32_t gp = getRegU32(ctx, 28);
+            const auto store = [&](uint32_t address, uint32_t value) { std::memcpy(rdram + (address & kRam), &value, 4); };
+            uint32_t building;
+            std::memcpy(&building, rdram + ((gp - 0x3afcu) & kRam), 4);
+            for (uint32_t list = 0; list < kCount; ++list) {
+                const uint32_t packet = kLists + (((building << 11) + list) << 4);
+                store(kEnds + (building << 5) + list * 4u, packet);
+                store(packet + 0xcu, 0u);
+            }
+            store(gp - 0x110cu, kCount);
+            con::world::clearFrame();
+            con::overlay::clearFrame();
             ctx->pc = getRegU32(ctx, 31);
         }
     }
@@ -183,6 +232,7 @@ namespace con::graphics
     {
         runtime.nativeGraphics(&instruction);
         runtime.registerFunction(kDrawWaitFinished, &drawWaitFinished);
+        runtime.registerFunction(kDrawListClear, &drawListClear);
     }
 
     void state(bozo::state::Archive &a) { bozo::state::fields(a, g_frameEndCycle, g_clockDebt); }

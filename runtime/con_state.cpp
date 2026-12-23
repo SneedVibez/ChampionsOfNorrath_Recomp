@@ -32,7 +32,7 @@ namespace con
         characters::stateLoaded();
         overlay::stateLoaded();
         particles::clear();
-        shadows::clear();
+        shadows::stateLoaded();
         decals::clear();
         cheats::stateLoaded();
     }

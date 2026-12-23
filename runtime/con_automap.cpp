@@ -39,8 +39,8 @@ namespace con::automap
             return value;
         }
 
-        // The strip vertex (TL, BL, TR, BR) given the UV corners (u, v), (u, v + w), (u + w, v), (u + w, v + w), by the low three
-        // bits of a cell's second byte: horizontal flip, vertical flip, then transpose.
+        // The strip vertex (TL, BL, TR, BR) given the UV corners (u, v), (u, v + w), (u + w, v), (u + w, v + w), by the high
+        // three bits of a cell's first byte: horizontal flip, vertical flip, then transpose.
         std::array<std::array<int, 4>, 8> orientations()
         {
             std::array<std::array<int, 4>, 8> table{};
@@ -78,26 +78,47 @@ namespace con::automap
             return cache[key] = texture;
         }
 
+        // The map's tiles as the game's VU1 program draws them: colour 0xff where 0x80 leaves a texel as it is, and an opacity
+        // up to 0xff. The renderer takes neither past 0x80, so the colour is in these texels, and twice their opacity (0x1b
+        // of 0x80 at most as stored), the vertices then given half of theirs.
+        std::shared_ptr<const bozo::render::Texture> tileTexture(const uint8_t *rdram, uint32_t lump)
+        {
+            static std::shared_ptr<const bozo::render::Texture> source, made;
+            const auto stored = lumpTexture(rdram, lump);
+            if (!stored || stored == source)
+                return stored ? made : nullptr;
+            auto texture = std::make_shared<bozo::render::Texture>(*stored);
+            for (uint32_t &texel : texture->rgba) {
+                uint32_t out = std::min((texel >> 24) * 2u, 0xffu) << 24;
+                for (uint32_t shift = 0; shift < 24; shift += 8)
+                    out |= std::min((texel >> shift & 0xffu) * 0xffu / 0x80u, 0xffu) << shift;
+                texel = out;
+            }
+            texture->key = stored->key ^ 0x9e3779b97f4a7c15ull;
+            source = stored;
+            return made = texture;
+        }
+
         float trig(int32_t angle, bool sine)
         {
             const float radians = float(int16_t(angle)) * kTau / 65536.0f;
             return sine ? std::sin(radians) : std::cos(radians);
         }
 
-        // A guest function the game hands over (a callback, a quest check), called with up to six integer arguments.
+        // A guest function the game hands over (a callback, a quest check), called with up to six integer arguments, on a
+        // context of its own (kernel.md section 3b). On the thread's, an event that comes due makes it leave partway, to be
+        // run on from there once the override has returned, by then without its registers.
         uint32_t callGuest(uint8_t *rdram, R5900Context *ctx, Runtime *runtime, uint32_t target, std::initializer_list<uint32_t> args)
         {
-            const Gpr128 sp = ctx->r[29], ra = ctx->r[31];
+            R5900Context call = *ctx;
             uint32_t reg = 4;
             for (uint32_t value : args)
-                setRegU64(ctx, reg++, int64_t(int32_t(value)));
-            setRegU64(ctx, 29, int64_t(int32_t(sp.uw[0] - 0x400u)));
-            setRegU64(ctx, 31, int64_t(int32_t(kMapDraw)));
-            bozo_call_indirect(rdram, ctx, runtime, target);
-            const uint32_t result = getRegU32(ctx, 2);
-            ctx->r[29] = sp;
-            ctx->r[31] = ra;
-            return result;
+                setRegU64(&call, reg++, int64_t(int32_t(value)));
+            setRegU64(&call, 29, int64_t(int32_t(getRegU32(ctx, 29) - 0x400u)));
+            setRegU64(&call, 31, int64_t(int32_t(kMapDraw)));
+            bozo_call_indirect(rdram, &call, runtime, target);
+            ctx->cycles = call.cycles;
+            return getRegU32(&call, 2);
         }
 
         void draw(uint8_t *rdram, R5900Context *ctx, Runtime *runtime)
@@ -171,8 +192,9 @@ namespace con::automap
                     const auto centre = screen(at[0], at[1]);
                     const int32_t turn = int32_t(guest<uint16_t>(rdram, out + 0x10)) + mapAngle - 0x3fff;
                     const float mc = trig(turn, false), ms = trig(turn, true);
-                    const uint32_t colour = (guest<uint32_t>(rdram, out + 0x14) & 0xffu) | (guest<uint32_t>(rdram, out + 0x18) & 0xffu) << 8 |
-                                            (guest<uint32_t>(rdram, out + 0x1c) & 0xffu) << 16 | 0x80000000u;
+                    // Untextured: the GS takes the colour as it is, where the overlay doubles one.
+                    const uint32_t colour = (guest<uint32_t>(rdram, out + 0x14) & 0xffu) >> 1 | (guest<uint32_t>(rdram, out + 0x18) & 0xffu) >> 1 << 8 |
+                                            (guest<uint32_t>(rdram, out + 0x1c) & 0xffu) >> 1 << 16 | 0x80000000u;
                     for (const auto &[offset, rgba] : {std::pair{kShadowOffset, 0x60000000u}, std::pair{0.0f, colour}})
                         for (const auto &point : kMarker) {
                             const float px = point[0] * markerSize, py = point[1] * markerSize;
@@ -215,7 +237,7 @@ namespace con::automap
 
             if (!tiles)
                 return;
-            const auto texture = lumpTexture(rdram, tiles);
+            const auto texture = tileTexture(rdram, tiles);
             if (!texture)
                 return;
             const auto alpha = [&](int32_t i, int32_t j) { return uint32_t(guest<uint8_t>(rdram, cell(i, j) + 1)); };
@@ -225,9 +247,11 @@ namespace con::automap
             for (int32_t j = y0 + 1; j < y1; ++j)
                 for (int32_t i = x0 + 1; i < x1; ++i) {
                     const uint8_t tile = guest<uint8_t>(rdram, cell(i, j)), flags = guest<uint8_t>(rdram, cell(i, j) + 1);
-                    const float u = float(tile & 31u) * kTilePitch, v = float(tile >> 5) * kTilePitch;
+                    // As the game's VU1 program (0x334210) reads a cell: the tile's column and its orientation in the first byte, its
+                    // row in the low bits of the second, under the fog.
+                    const float u = float(tile & 31u) * kTilePitch, v = float(flags & 15u) * kTilePitch;
                     const std::array<std::array<float, 2>, 4> uv = {{{u, v}, {u, v + span}, {u + span, v}, {u + span, v + span}}};
-                    const auto &slot = kOrientations[flags & 7u];
+                    const auto &slot = kOrientations[tile >> 5];
                     const std::array<std::array<float, 2>, 4> at = {corner(i, j), corner(i, j + 1), corner(i + 1, j), corner(i + 1, j + 1)};
                     const std::array<uint32_t, 4> a = {alpha(i - 1, j - 1), alpha(i - 1, j), alpha(i, j - 1), flags};
                     std::array<bozo::render::Vertex, 4> strip;
@@ -235,7 +259,7 @@ namespace con::automap
                         auto &vertex = strip[n];
                         vertex.x = at[n][0];
                         vertex.y = at[n][1];
-                        vertex.rgba = 0x00ffffffu | a[n] << 24;
+                        vertex.rgba = 0x00808080u | ((a[n] + 1u) >> 1) << 24;
                     }
                     for (size_t n = 0; n < 4; ++n) {
                         strip[size_t(slot[n])].u = uv[n][0] * texelU;

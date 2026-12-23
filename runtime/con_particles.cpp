@@ -3,6 +3,7 @@
 
 #include "con_textures.h"
 #include "con_widescreen.h"
+#include "con_world.h"
 
 #include "bozo/context.h"
 #include "bozo/render/renderer.h"
@@ -31,6 +32,7 @@ namespace con::particles
         constexpr float kLineNear = 20.0f, kLineGuardX = 1400.0f, kLineGuardY = 1000.0f;
         constexpr uint32_t kView = 0x0037ef00u, kFaceRecords = 0x006ec880u;
         constexpr int32_t kFaceCount = -0xff8, kGlowTexture = -0x2a88;
+        constexpr float kGlowMount = 8.0f, kGlowReach = 2.0f;
         constexpr uint16_t kRotated = 0x1, kAdditive = 0x2, kBackground = 0x4;
         constexpr size_t kMaxFaceTextures = 256;
         constexpr uint32_t kMainSystem = 0x0037f730u, kViewProjection = 0x0037ef30u, kLifetimes = 0x0037f720u;
@@ -365,15 +367,39 @@ namespace con::particles
             return texture;
         }
 
-        void faceSprite(const uint8_t *rdram, uint32_t record, const bozo::render::Texture &texture,
+        // Whether the level covers a point from the camera by a surface no further from it than `reach`.
+        bool covered(const uint8_t *rdram, const std::array<float, 3> &at, float reach)
+        {
+            std::array<float, 3> eye{};
+            for (uint32_t k = 0; k < 3; ++k)
+                for (uint32_t j = 0; j < 3; ++j)
+                    eye[k] -= guest<float>(rdram, kView + 36 + j * 4) * guest<float>(rdram, kView + k * 12 + j * 4);
+            const float distance = std::hypot(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
+            if (distance <= reach)
+                return false;
+            std::array<float, 3> end{};
+            for (uint32_t k = 0; k < 3; ++k)
+                end[k] = at[k] + (eye[k] - at[k]) * (reach / distance);
+            return con::world::firstSurface(at, end, kGlowMount / reach) < 1.0f;
+        }
+
+        // The game draws a face `radius` nearer than it is, so that what a light hangs on does not cut its glow. A torch
+        // just under a floor (the stairs of the goblins' caves) got its glow lifted out of that floor: one that the level
+        // covers stays where it is.
+        void faceSprite(const uint8_t *rdram, uint32_t record, const bozo::render::Texture &texture, bool glow,
                         std::vector<bozo::render::Vertex> &out)
         {
             Matrix m;
             std::memcpy(m.data(), rdram + kViewProjection, sizeof(m));
-            const float radius = guest<float>(rdram, record + 0x10), size = guest<float>(rdram, record + 0xc);
+            const float size = guest<float>(rdram, record + 0xc);
+            float radius = guest<float>(rdram, record + 0x10);
             std::array<float, 3> p{};
             for (uint32_t k = 0; k < 3; ++k)
-                p[k] = guest<float>(rdram, record + k * 4) - guest<float>(rdram, kView + 8 + k * 12) * radius;
+                p[k] = guest<float>(rdram, record + k * 4);
+            if (glow && radius > kGlowMount && covered(rdram, p, radius * kGlowReach))
+                radius = 0.0f;
+            for (uint32_t k = 0; k < 3; ++k)
+                p[k] -= guest<float>(rdram, kView + 8 + k * 12) * radius;
             const auto clip = project(m, p);
             const float depth = clip[3] + radius;
             if (depth < 20.0f || std::fabs(clip[0]) > depth * 700.0f || std::fabs(clip[1]) > depth * 300.0f)
@@ -435,7 +461,7 @@ namespace con::particles
                     g_batches.push_back(std::move(batch));
                     found = open.insert(open.end(), {group, g_batches.size() - 1});
                 }
-                faceSprite(rdram, record, *texture, g_batches[found->second].vertices);
+                faceSprite(rdram, record, *texture, lump == glow, g_batches[found->second].vertices);
             }
             for (auto it = open.rbegin(); it != open.rend(); ++it)
                 if (g_batches[it->second].vertices.empty())

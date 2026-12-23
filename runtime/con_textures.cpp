@@ -475,8 +475,54 @@ namespace con::textures
         return 0;
     }
 
+    namespace
+    {
+        // An item picture the game loads by itself: no packet offset, but at +0x14 a DMA chain (next tags, then an end or
+        // ret) whose parts make up the same packet. False unless the chain is whole: the header's count of quadwords.
+        bool gatherChain(const uint8_t *rdram, uint32_t address, std::vector<uint8_t> &packet)
+        {
+            const Bytes memory{rdram, kRamBytes};
+            address &= kRamBytes - 1;
+            if (!memory.has(address, 0x40) || memory.u16(size_t(address) + 0xa) != kRelocated || memory.u32(size_t(address) + 0x10))
+                return false;
+            uint32_t tag = memory.u32(size_t(address) + 0x14) & (kRamBytes - 1);
+            const size_t wanted = size_t(memory.u16(size_t(address) + 6)) * 16;
+            if (!tag || !wanted)
+                return false;
+            packet.clear();
+            packet.reserve(wanted);
+            for (uint32_t links = 0; links < 1024; ++links) {
+                if (!memory.has(tag, 16))
+                    return false;
+                const uint32_t head = memory.u32(tag), id = (head >> 28) & 7;
+                const size_t bytes = size_t(head & 0xffff) * 16;
+                if (packet.size() + bytes > wanted || !memory.has(size_t(tag) + 16, bytes))
+                    return false;
+                packet.insert(packet.end(), rdram + tag + 16, rdram + tag + 16 + bytes);
+                if (id == 6 || id == 7)
+                    return packet.size() == wanted;
+                if (id != 2)
+                    return false;
+                tag = memory.u32(size_t(tag) + 4) & (kRamBytes - 1);
+            }
+            return false;
+        }
+    }
+
     uint64_t lumpKey(const uint8_t *rdram, uint32_t address)
     {
+        static thread_local std::vector<uint8_t> chain;
+        if (gatherChain(rdram, address, chain)) {
+            // All of it: the headers are reused for other pictures, and one may still be loading.
+            uint64_t hash = 0xcbf29ce484222325ull ^ address;
+            for (size_t i = 0; i + 8 <= chain.size(); i += 8) {
+                uint64_t value;
+                std::memcpy(&value, chain.data() + i, 8);
+                hash = (hash ^ value) * 0x100000001b3ull;
+                hash ^= hash >> 32;
+            }
+            return hash;
+        }
         uint64_t hash = 0xcbf29ce484222325ull ^ address;
         for (uint32_t i = 0; i < 0x20; ++i)
             hash = (hash ^ rdram[(address + 0x80 + i * 16) & 0x1ffffffu]) * 0x100000001b3ull;
@@ -486,7 +532,7 @@ namespace con::textures
     bool decodeLump(const uint8_t *rdram, uint32_t address, bozo::render::Texture &out)
     {
         static const std::array<uint8_t, 256> blockTexels = makeBlockTexels();
-        const Bytes memory{rdram, kRamBytes};
+        Bytes memory{rdram, kRamBytes};
         address &= kRamBytes - 1;
         if (!memory.has(address, 0x40))
             return false;
@@ -495,6 +541,11 @@ namespace con::textures
         const uint32_t format = (memory.u32(size_t(address) + 0xc) >> 6) & 63;
         uint32_t payload = memory.u32(size_t(address) + 0x10);
         payload = memory.u16(size_t(address) + 0xa) == kRelocated ? payload & (kRamBytes - 1) : address + payload;
+        std::vector<uint8_t> chain;
+        if (gatherChain(rdram, address, chain)) {
+            memory = Bytes{chain.data(), chain.size()};
+            payload = 0;
+        }
         std::vector<Upload> uploads;
         if (!width || !height || !readUploads(memory, payload, size_t(payload) + size_t(qwords) * 16, uploads) || uploads.empty())
             return false;

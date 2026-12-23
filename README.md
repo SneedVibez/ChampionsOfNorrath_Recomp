@@ -27,27 +27,29 @@ Not an emulator: the game's own MIPS R5900 code, rebuilt as a native program, dr
 **Bring-up. It draws the game natively, headless and in a window.** With scripted controller input, cheats and
 checkpoint resumes, the [Act I route](#gameplay-checks) reached Gnomehub in Act II. Separate tests loaded all 63
 warp destinations with a live player and 3D draws, exercised one quest sequence in each later act and checked
-independent movement with two to four virtual controllers in Kelethin. A full campaign run, play by hand and
-listening checks remain open.
+independent movement with two to four virtual controllers in Kelethin. It has been played by hand in
+Act I's first levels on Windows 11, at 60 frames a second. A full campaign run and listening checks remain open.
 
 Everything runs native, with no emulated GS, VU or IOP hardware and nothing read from GS, GIF or VIF packets.
+The sky, the level and its objects draw in the game's own order, and what lies past the far end of its depth range is
+left out, as on the console.
 
 | Layer | State |
 |---|---|
 | Disc extraction, both layers | ✅ |
 | EE code recompiled | ✅ |
-| Start-up, memory card, multitap, the front-end, into a hub level | ✅ |
+| Start-up, memory card, multitap, the front-end, into a hub level | ✅ A save made at a save point, loaded after a restart and saved over again works (slot 1, one character); saves carry the PC's date and time |
 | VU0 programs as native C++ | ✅ All 1,536 sampled bone matrices matched PCSX2 in both floating-point and fixed-point form. |
-| The disc's sound modules as native code over native libsd | 🔧 The mixer starts around 18 seconds into the Kelethin route. A 222-second stereo capture measured -20 to -30 dBFS without clipping. The libsd mode and parameter calls (32 and 33) matched PCSX2 for modes 3, 7 and 8. BozoEngine 0.7.63 corrects which reverb modes retain delay and feedback for export 23. Listening checks remain open. |
-| A window held to real time | 🔧 runs at 60 frames a second, into the hub level Kelethin |
-| Frame loop on the PC clock, no vblank pacing | 🔧 frames held to the PC clock; the game's vblank waits are still there |
+| The disc's sound modules as native code over native libsd | 🔧 The mixer starts around 18 seconds into the Kelethin route. A 222-second stereo capture measured -20 to -30 dBFS without clipping. The libsd mode and parameter calls (32 and 33) matched PCSX2 for modes 3, 7 and 8. BozoEngine 0.7.63 corrects which reverb modes retain delay and feedback for export 23. A 2-minute run in real time gives out every sample the mixer makes, none cut or squeezed, and the music sounds right in play so far. Full listening checks remain open. |
+| A window held to real time | ✅ runs at 60 frames a second, with the sound in step, into the hub level Kelethin |
+| Frame loop on the PC clock, no vblank pacing | 🔧 frames held to the PC clock, the game's field as long as its frame; the game's vblank waits are still there |
 | Textures: native decoder reading the disc image's `.TEX` files at run time | 🔧 all 650,820 decode; drawn on the level's geometry |
 | 3D: native meshes | 🔧 level geometry lit by the level's point lights (torch pools on the floors), scenery models and lit, skinned characters with their equipment and particle sprites (torch fire, embers, glows) draw with the game's camera, spark lines and web strands, heat haze, glow halos, spell glows (healing shafts, the recall column) and weapon trails included, character shadows and environment-mapped surfaces, water tiles and floor decals (blood pools, splats, scorch marks) |
-| 2D, menus and HUD | 🔧 the game's sprite and font calls drawn natively, menus, dialogs, slider and highlight boxes, cinematic letterbox bars and screen fades show, and the automap (full screen and corner), with its fog of war, markers and icons |
+| 2D, menus and HUD | 🔧 the game's sprite and font calls drawn natively, menus, dialogs, slider and highlight boxes, cinematic letterbox bars, screen fades (the inventory's to black and back included), the camera's zoom blur and the inventory's item pictures show, the inventory's character stands in front of its arch, and the automap (full screen and corner), with its fog of war, markers and icons, at the console's brightness |
 | Movies | ✅ none needed: the game's cutscenes run in its engine, and its only movie is an online-mode promo |
-| Window | 🔧 runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin; not played by hand yet |
+| Window | ✅ runs on a desktop GPU (OpenGL) at 60 game frames a second through character creation, cutscenes and Kelethin (about 2 ms of GPU time a frame there on an RTX 2060); played by hand there and in the first levels after it |
 | Widescreen | 🔧 The Video tab's Widescreen option shows more of the world at 16:9 and keeps the HUD centred at 4:3 (`CON_WIDESCREEN=1` headless). Verified in Kelethin in an OpenGL window and across save-state loads. |
-| Windows build | 🔧 CI compiles the engine, CoN's tests and every source of the game itself on Windows (MSYS2 UCRT64), the game's against a stand-in for the code generated from the disc. A game cross-built from Linux (llvm-mingw) runs under Wine: `con-headless.exe` reaches Kelethin with the same memory image as the Linux build, and `norrath.exe` plays from start-up through a new game into Kelethin at 60 game frames a second (with BozoEngine changes not yet in a release). Not run on Windows itself yet |
+| Windows build | 🔧 CI compiles the engine, CoN's tests and every source of the game itself on Windows (MSYS2 UCRT64), the game's against a stand-in for the code generated from the disc. A game cross-built from Linux (llvm-mingw) runs under Wine: `con-headless.exe` reaches Kelethin with the same memory image as the Linux build, and `norrath.exe` plays from start-up through a new game into Kelethin at 60 game frames a second (with BozoEngine changes not yet in a release). Built from the disc and run on Windows 11 itself (MSYS2 UCRT64, RTX 2060) into Kelethin at 60 game frames a second |
 
 ✅ works · 🔧 in progress · ⏳ not reached yet
 
@@ -79,7 +81,7 @@ builds on a BozoEngine checkout instead. Fixes made for this port that are not s
 
 ## Requirements
 
-- Linux (developed on Arch). Windows is the goal: its build runs under Wine, and has not been tried on Windows itself yet.
+- Linux (developed on Arch) or Windows (built and run on Windows 11 with MSYS2 UCRT64)
 - CMake 3.21+, Ninja, Clang or GCC with C++20, Python 3
 - FFmpeg development libraries for BozoEngine's movie decoder (`BOZO_FFMPEG_ROOT` names a folder of them)
 - Your own copy of `SLUS-20565` as a disc image

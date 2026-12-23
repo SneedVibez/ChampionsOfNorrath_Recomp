@@ -4,6 +4,7 @@
 #include "con_characters.h"
 #include "con_decals.h"
 #include "con_lights.h"
+#include "con_overlay.h"
 #include "con_particles.h"
 #include "con_shadows.h"
 #include "con_textures.h"
@@ -21,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace con::world
@@ -31,6 +33,9 @@ namespace con::world
         constexpr uint32_t kLevelName = 0x0037f988u, kViewProjection = 0x0037ef30u, kCharacterViewProjection = 0x0037efb0u;
         constexpr uint32_t kView = 0x0037ef00u, kScrollingEnvironment = 0x4;
         constexpr int32_t kLevelOptions = -0x3530, kTick = -0x354c;
+        constexpr uint32_t kFrameWeight = 0x35c8;
+        constexpr uint32_t kInventories = 0x427288u, kInventorySize = 0x74u, kInventoryState = 0x4cu;
+        constexpr uint32_t kInventoryOpen = 0x3aabu, kShopRunning = 0x3ac4u, kPlayers = 0x2aa8u;
         constexpr float kScreenTerm = 0.07f, kGsOffset = 2048.0f;
         constexpr int32_t kWaterTexture = -0x3850, kWaterColour = -0x389c, kWaterFix = -0x38a4, kWaterScale = -0x3894;
         constexpr int32_t kWaterColour2 = -0x3898, kWaterFix2 = -0x38a0, kWaterScale2 = -0x3890, kWaterStep = -0x79a0;
@@ -60,6 +65,8 @@ namespace con::world
             bool environment = false;
             std::vector<std::array<float, 3>> local, stored;
             std::array<float, 3> low{}, high{};
+            bool solid = false;
+            std::array<float, 3> least{}, most{};
             std::vector<bozo::render::Vertex> lit;
             con::lights::ChunkLights litBy;
         };
@@ -273,7 +280,51 @@ namespace con::world
         std::unique_ptr<con::textures::Level> g_level;
         bool g_published = false;
         std::unordered_map<uint32_t, std::unique_ptr<Mesh>> g_meshes;
+
+        struct ModelTexture
+        {
+            std::shared_ptr<const bozo::render::Texture> texture;
+            bozo::render::Material material;
+        };
+        std::unordered_map<uint64_t, ModelTexture> g_modelTextures;
+
+        // One copy for every placement of a model (a level's trees): the renderer uploads a key again whenever it is handed
+        // another object for it, so a copy per placement was sent to the GPU for every draw.
+        const ModelTexture *modelTexture(const uint8_t *rdram, uint32_t vif, uint32_t tex)
+        {
+            const uint64_t alpha = guest<uint64_t>(rdram, vif + 0x18);
+            const uint64_t key = con::textures::lumpKey(rdram, tex) ^ alpha * 0x9e3779b97f4a7c15ull ^ 0x4d4f444500000000ull;
+            if (const auto found = g_modelTextures.find(key); found != g_modelTextures.end())
+                return &found->second;
+            bozo::render::Texture source;
+            if (!con::textures::decodeLump(rdram, tex, source) || !source.width || !source.height)
+                return nullptr;
+            ModelTexture made;
+            auto texture = std::make_shared<bozo::render::Texture>(std::move(source));
+            con::textures::modelBlend(alpha, *texture, made.material);
+            texture->key = key;
+            texture->version = 1;
+            made.material.tex0 = key;
+            made.texture = std::move(texture);
+            return &(g_modelTextures[key] = std::move(made));
+        }
         std::vector<Queued> g_queue;
+
+        // The level's VU1 programs end on a pass (0x31c360, 0x31d280) that keeps a triangle with a corner past the far end of
+        // the Z range from being drawn (the -z bits of FCAND 0x2fbef): its Z is below 0 there and wraps to the nearest there
+        // is. A tree that far is all fog, and came out as a fog-coloured hole in whatever stood before it.
+        const std::vector<bozo::render::Vertex> &withinDepth(const std::array<float, 16> &m, const std::vector<bozo::render::Vertex> &vertices)
+        {
+            static std::vector<bozo::render::Vertex> kept;
+            const auto past = [&](const bozo::render::Vertex &v) { return m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14] < 0.0f; };
+            if (std::none_of(vertices.begin(), vertices.end(), past))
+                return vertices;
+            kept.clear();
+            for (size_t i = 0; i + 2 < vertices.size(); i += 3)
+                if (!past(vertices[i]) && !past(vertices[i + 1]) && !past(vertices[i + 2]))
+                    kept.insert(kept.end(), vertices.begin() + i, vertices.begin() + i + 3);
+            return kept;
+        }
 
         void followLevel(const uint8_t *rdram)
         {
@@ -282,6 +333,7 @@ namespace con::world
                 return;
             g_levelName = name;
             g_meshes.clear();
+            g_modelTextures.clear();
             g_queue.clear();
             g_level.reset();
             if (g_discImage.empty() || g_levelName.empty())
@@ -348,6 +400,18 @@ namespace con::world
                          float(source->height), mesh->vertices, normals);
             if (mesh->normals.size() != mesh->vertices.size())
                 mesh->environment = false;
+            mesh->solid = !blended && !mesh->vertices.empty();
+            if (mesh->solid) {
+                const auto &first = mesh->vertices.front();
+                mesh->least = mesh->most = {first.x, first.y, first.z};
+                for (const auto &v : mesh->vertices) {
+                    const std::array<float, 3> p{v.x, v.y, v.z};
+                    for (uint32_t k = 0; k < 3; ++k) {
+                        mesh->least[k] = std::min(mesh->least[k], p[k]);
+                        mesh->most[k] = std::max(mesh->most[k], p[k]);
+                    }
+                }
+            }
             for (auto &p : mesh->local)
                 p = {(p[0] + float(chunk.tx)) / 16.0f, (p[1] + float(chunk.ty)) / 16.0f, (p[2] + float(chunk.tz)) / 16.0f};
             if (!mesh->local.empty()) {
@@ -363,6 +427,39 @@ namespace con::world
     }
 
     void setDiscImage(const std::string &path) { g_discImage = path; }
+    bool levelQueued() { return !g_queue.empty(); }
+
+    float firstSurface(const std::array<float, 3> &from, const std::array<float, 3> &to, float skip)
+    {
+        using Vector = std::array<float, 3>;
+        const auto minus = [](const Vector &a, const Vector &b) { return Vector{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
+        const auto dot = [](const Vector &a, const Vector &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        const auto cross = [](const Vector &a, const Vector &b) {
+            return Vector{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        };
+        const Vector way = minus(to, from);
+        float nearest = 1.0f;
+        for (const Queued &queued : g_queue) {
+            const Mesh &mesh = *queued.mesh;
+            bool apart = !mesh.solid;
+            for (uint32_t k = 0; k < 3 && !apart; ++k)
+                apart = std::max(from[k], to[k]) < mesh.least[k] || std::min(from[k], to[k]) > mesh.most[k];
+            if (apart)
+                continue;
+            for (size_t i = 0; i + 2 < mesh.vertices.size(); i += 3) {
+                const auto corner = [&](size_t n) { return Vector{mesh.vertices[i + n].x, mesh.vertices[i + n].y, mesh.vertices[i + n].z}; };
+                const Vector a = corner(0), ab = minus(corner(1), a), ac = minus(corner(2), a), across = cross(way, ac);
+                const float size = dot(ab, across);
+                if (std::fabs(size) < 1e-6f)
+                    continue;
+                const Vector start = minus(from, a), turned = cross(start, ab);
+                const float u = dot(start, across) / size, v = dot(way, turned) / size, at = dot(ac, turned) / size;
+                if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f && at > skip && at < nearest)
+                    nearest = at;
+            }
+        }
+        return nearest;
+    }
 
     namespace
     {
@@ -578,18 +675,15 @@ namespace con::world
         const std::array<int32_t, 3> translation{chunk.tx, chunk.ty, chunk.tz};
         if (!slot || slot->translation != translation) {
             slot.reset();
-            bozo::render::Texture source;
-            if (!con::textures::decodeLump(rdram, tex, source) || !source.width || !source.height)
+            const ModelTexture *shared = modelTexture(rdram, vif, tex);
+            if (!shared)
                 return;
             auto mesh = std::make_unique<Mesh>();
-            auto texture = std::make_shared<bozo::render::Texture>(std::move(source));
-            con::textures::modelBlend(guest<uint64_t>(rdram, vif + 0x18), *texture, mesh->material);
-            texture->key = 0x4d4f444500000000ull | vif;
-            texture->version = 1;
+            const auto texture = shared->texture;
+            mesh->material = shared->material;
             mesh->texture = texture;
             mesh->translation = translation;
             mesh->late = guest<uint16_t>(rdram, vif + 0x10) & 0x08;
-            mesh->material.tex0 = texture->key;
             const float x0 = float(chunk.tx) * 0.25f, y0 = float(chunk.ty) * 0.25f, z0 = float(chunk.tz) * 0.25f;
             const Placement place = [&](int16_t x, int16_t y, int16_t z, bozo::render::Vertex &v) {
                 const float lx = float(x) / 16.0f, ly = float(y) / 16.0f;
@@ -653,11 +747,50 @@ namespace con::world
         g_queue.push_back(std::move(queued));
     }
 
-    void endFrame(uint32_t clearColour)
+    namespace
+    {
+        // The inventory is being left (inventoryRun, 0x1ac998): the frame lacks its character, and the next step closes it.
+        // The game shows a frame a step after it was built, so that step's engineSetBlur(0) keeps this one from being seen.
+        // A shop has the same flag and state 2 for its whole menu (shopStart, 0x1b3b20): it is told by its own flag, and is
+        // left where that has just gone (shopKick, 0x1bbb48), half of that frame's 2D missing.
+        bool g_inShop = false; // as the last frame ended
+
+        bool leavingInventory(const uint8_t *rdram, const R5900Context *ctx)
+        {
+            const uint32_t gp = getRegU32(ctx, 28);
+            const bool inShop = guest<uint32_t>(rdram, gp - kShopRunning) != 0;
+            if (std::exchange(g_inShop, inShop) && !inShop)
+                return true;
+            const auto leaving = [&](uint32_t player) {
+                return guest<int32_t>(rdram, kInventories + player * kInventorySize + kInventoryState) == 2;
+            };
+            return guest<uint8_t>(rdram, gp - kInventoryOpen) && !inShop &&
+                   ((leaving(0) && leaving(1)) || (guest<int32_t>(rdram, gp - kPlayers) == 1 && leaving(0)));
+        }
+    }
+
+    void clearFrame()
+    {
+        con::characters::clear();
+        con::particles::clear();
+        con::shadows::clear();
+        con::decals::clear();
+        g_water.clear();
+        g_queue.clear();
+    }
+
+    void endFrame(const uint8_t *rdram, const R5900Context *ctx, uint32_t clearColour)
     {
         ++g_frames;
-        if (g_queue.empty() && g_water.empty() && !(clearColour & 0x00ffffffu) && !g_published && !con::characters::pending() && !con::particles::pending() && !con::shadows::pending() && !con::decals::pending())
+        // doSuperSample (0x18fe00): the finished frame goes over the last one shown at this weight of 128, 128 and up being
+        // all of it. engineSetBlur lowers it (0 as the inventory opens and closes) and every frame adds 3: the view fades to
+        // the black the inventory is loaded on, and the next one fades in.
+        const int32_t weight = leavingInventory(rdram, ctx) ? 0 : std::clamp(guest<int32_t>(rdram, getRegU32(ctx, 28) - kFrameWeight), 0, 128);
+        const bool blended = weight < 128;
+        if (!blended && g_queue.empty() && g_water.empty() && !(clearColour & 0x00ffffffu) && !g_published && !con::characters::pending() && !con::particles::pending() && !con::shadows::pending() && !con::decals::pending()) {
+            con::overlay::endFrame(rdram, ctx);
             return;
+        }
         auto &renderer = bozo::render::Renderer::instance();
         bozo::render::Screen screen;
         const float extent = con::widescreen::extent();
@@ -687,17 +820,23 @@ namespace con::world
                                                   corner(side, -224), corner(side, 224), corner(-side, 224)};
             renderer.draw(material, kIdentity, quad, 6u);
         }
+        con::overlay::submitBackground(rdram, ctx);
         con::characters::submit(true);
         for (const bool late : {false, true}) {
             for (const Queued &queued : g_queue)
                 if (queued.mesh->late == late && !queued.mesh->vertices.empty()) {
-                    const auto &vertices = queued.lit ? *queued.lit : queued.shaded.empty() ? queued.mesh->vertices : queued.shaded;
                     if (!queued.environment.empty() && g_environment) {
+                        const auto &reflected = withinDepth(queued.matrix, queued.environment);
                         bozo::render::Material environment;
                         environment.tex0 = g_environment->key;
                         environment.blend = bozo::render::Material::Blend::Opaque;
-                        renderer.draw(environment, queued.matrix.data(), queued.environment.data(), uint32_t(queued.environment.size()),
-                                      g_environment);
+                        if (!reflected.empty())
+                            renderer.draw(environment, queued.matrix.data(), reflected.data(), uint32_t(reflected.size()), g_environment);
+                    }
+                    const auto &vertices = withinDepth(queued.matrix, queued.lit ? *queued.lit : queued.shaded.empty() ? queued.mesh->vertices : queued.shaded);
+                    if (vertices.empty())
+                        continue;
+                    if (!queued.environment.empty() && g_environment) {
                         auto material = queued.mesh->material;
                         material.blend = bozo::render::Material::Blend::DestinationBySource;
                         renderer.draw(material, queued.matrix.data(), vertices.data(), uint32_t(vertices.size()), queued.mesh->texture);
@@ -711,26 +850,49 @@ namespace con::world
                 con::shadows::submit();
                 con::characters::submit(false);
                 for (const Water &water : g_water)
-                    renderer.draw(water.material, water.matrix.data(), water.vertices.data(), uint32_t(water.vertices.size()),
-                                  water.texture);
+                    if (const auto &vertices = withinDepth(water.matrix, water.vertices); !vertices.empty())
+                        renderer.draw(water.material, water.matrix.data(), vertices.data(), uint32_t(vertices.size()), water.texture);
             }
         }
         con::particles::submit();
+        if (blended) {
+            // The previous frame is the 3D one: the 2D goes into it too, to hold and fade with the rest.
+            con::overlay::submitForeground(rdram, ctx);
+            static constexpr float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            bozo::render::Material material;
+            material.fromFrame = 1;
+            material.source = bozo::render::Material::kPreviousFrame;
+            material.nearest = true;
+            material.blend = bozo::render::Material::Blend::Alpha;
+            material.depthTest = false;
+            material.depthWrite = false;
+            const auto corner = [&](float u, float v) {
+                bozo::render::Vertex vertex;
+                vertex.x = (u * 2.0f - 1.0f) * 640.0f * extent;
+                vertex.y = (v * 2.0f - 1.0f) * 224.0f;
+                vertex.u = u;
+                vertex.v = v;
+                vertex.rgba = uint32_t(128 - weight) << 24 | con::overlay::shownTint() * 0x010101u;
+                return vertex;
+            };
+            const bozo::render::Vertex quad[6] = {corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 0), corner(1, 1), corner(0, 1)};
+            renderer.draw(material, kIdentity, quad, 6u);
+            // Where this is the first such frame, the last one's 2D was not in its 3D.
+            con::overlay::submitShown(uint32_t(128 - weight));
+        }
+        con::overlay::endFrame(rdram, ctx);
         renderer.endFrame();
-        g_published = !g_queue.empty() || !g_water.empty() || con::characters::pending() || con::particles::pending() || con::shadows::pending() || con::decals::pending();
-        con::characters::clear();
-        con::particles::clear();
-        con::shadows::clear();
-        con::decals::clear();
-        g_water.clear();
-        g_queue.clear();
+        g_published = blended || !g_queue.empty() || !g_water.empty() || con::characters::pending() || con::particles::pending() || con::shadows::pending() || con::decals::pending();
+        clearFrame();
     }
 
     void stateLoaded()
     {
+        g_inShop = false;
         g_levelName.clear();
         g_level.reset();
         g_meshes.clear();
+        g_modelTextures.clear();
         g_queue.clear();
         g_water.clear();
         g_waterTextures.clear();

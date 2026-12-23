@@ -215,6 +215,45 @@ namespace
         check(!con::textures::decodeLump(ram.data(), address, out), "a format with no decoder is refused");
     }
 
+    // An item picture: no packet offset, the packet in a DMA chain of two parts at +0x14.
+    void lumpChained()
+    {
+        constexpr uint32_t address = 0x1000, first = 0x4000, second = 0x8000;
+        std::vector<uint8_t> packet, colours(64);
+        put<uint32_t>(colours, 3 * 4, 0x80112233u);
+        put<uint32_t>(colours, 5 * 4, 0x80445566u);
+        upload(packet, 0, 0, 0, 8, 2, colours);
+        upload(packet, 0x14, 0, 0, 2, 1, {0x53});
+
+        std::vector<uint8_t> ram(0x2000000);
+        const uint32_t total = uint32_t(packet.size() / 16), split = 6;
+        put<uint16_t>(ram, address, 4);
+        put<uint16_t>(ram, address + 2, 2);
+        put<uint16_t>(ram, address + 6, uint16_t(total));
+        put<uint16_t>(ram, address + 0xa, 0xa7fb);
+        put<uint32_t>(ram, address + 0xc, 0x14u << 6);
+        put<uint32_t>(ram, address + 0x14, first);
+        put<uint32_t>(ram, first, 0x20000000u | split);
+        put<uint32_t>(ram, first + 4, second);
+        std::memcpy(ram.data() + first + 16, packet.data(), split * 16);
+        put<uint32_t>(ram, second, 0x60000000u | (total - split));
+        std::memcpy(ram.data() + second + 16, packet.data() + split * 16, packet.size() - split * 16);
+
+        bozo::render::Texture out;
+        check(con::textures::decodeLump(ram.data(), address, out), "a chained picture decodes");
+        check(out.width == 4 && out.height == 2 && out.rgba[0] == 0x80112233u && out.rgba[1] == 0x80445566u, "a chain's parts join up");
+
+        const uint64_t key = con::textures::lumpKey(ram.data(), address);
+        ram[second + 16 + packet.size() - split * 16 - 16] ^= 0x11;
+        check(con::textures::lumpKey(ram.data(), address) != key, "the key follows a chained picture's pixels");
+
+        put<uint32_t>(ram, second, 0x60000000u | (total - split - 1));
+        check(!con::textures::decodeLump(ram.data(), address, out), "a chain cut short is refused");
+        put<uint32_t>(ram, second, 0x20000000u);
+        put<uint32_t>(ram, second + 4, second);
+        check(!con::textures::decodeLump(ram.data(), address, out), "a chain that never ends is refused");
+    }
+
     std::vector<uint8_t> tileCell(const std::vector<uint32_t> &codes)
     {
         constexpr uint32_t payload = 0x80, shared = 0x100;
@@ -301,6 +340,7 @@ int main()
     vqOneColour();
     tileTexture();
     lumpFourBit();
+    lumpChained();
     modelBlends();
     std::printf(failures ? "%d failed\n" : "ok\n", failures);
     return failures ? 1 : 0;
