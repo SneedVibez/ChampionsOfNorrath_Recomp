@@ -1,6 +1,6 @@
 # Pull request drafts (not opened)
 
-Target: TheBozos/ChampionsOfNorrath_Recomp, `master`. Updated 19 December 2026.
+Target: TheBozos/ChampionsOfNorrath_Recomp, `master`. Updated 23 December 2026.
 
 ## Opening them
 
@@ -28,6 +28,7 @@ Merged in this order, the code and `README.md` have no conflicts. `CHANGELOG.md`
 | 16 | `fix/barrel-shadow` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/barrel-shadow?expand=1) |
 | 17 | `fix/glow-through-floor` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/glow-through-floor?expand=1) |
 | 18 | `fix/loading-screen` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/loading-screen?expand=1) |
+| 19 | `fix/automap-lines` | `fix/hud-brightness` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/automap-lines?expand=1) |
 
 ---
 
@@ -564,6 +565,33 @@ _Requested by **sneed**_
 - **Files:** `runtime/con_overlay.cpp`
 - **Verified:** ten runs of two level changes in a row, with the old and new build. Old: in five runs the second screen repeats the first character with a gap between its halves, and in two others the archer is cut off at a vertical edge. New: every screen shows one whole character, with no edges.
 - **Left as it is:** the characters look soft because the disc's pictures are small (each half is 160 to 205 pixels wide) and the game stretches them to twice their width.
+
+**Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/automap-lines
+
+**Title:** Draw the automap without lines between its tiles
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution: {"github_login":"SneedVibez"} -->
+_Requested by **sneed**_
+
+- **Symptom:** the map has thin dark lines, some broken into dashes, along the edges of the squares it is made of.
+- **Cause:** the map's tiles, 10 x 10 pixels each, lie side by side in one picture. The port draws them enlarged and smoothed, so the edge of each tile took in some of the tile beside it in the picture. Where that one is empty (clear, and nearly black), the edge came out dark.
+- **Fix:** the tiles are drawn from a copy of the picture in which each has a margin that repeats its own edge.
+- **File:** `runtime/con_automap.cpp`
+- **Verified:** the full-screen map in the goblin cave, same place and same frame, with the old and new build: the lines are there before and gone after, and the map's shape and brightness look the same.
+
+**Comes after:** `fix/hud-brightness`; this branch contains it.
 
 **Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
 

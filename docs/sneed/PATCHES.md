@@ -1,6 +1,6 @@
 # Changes to the local copy of ChampionsOfNorrath_Recomp
 
-Base: upstream `master` at 8543204. Last updated 19 December 2026.
+Base: upstream `master` at 8543204. Last updated 23 December 2026.
 
 - The playable copy (`ChampionsOfNorrath_Recomp`) holds all of these code changes, uncommitted, on `master`. I checked that its source equals `all-fixes`; its README, changelog and one test are still upstream's. The branches' code and README merge without conflicts; `CHANGELOG.md` can conflict, because several branches add a line at the same spot (keep all the lines).
 - Every branch is pushed to https://github.com/SneedVibez/ChampionsOfNorrath_Recomp. No pull request is open. The `all-fixes` branch has every fix merged, with a copy of these notes in `docs/sneed`. `_branches` is the git worktree I make them in.
@@ -35,6 +35,7 @@ Base: upstream `master` at 8543204. Last updated 19 December 2026.
 | 22 | A barrel's shadow flickers near a torch | `fix/barrel-shadow` | 9b19814 |
 | 23 | A torch's glow shows through the floor at the cave stairs | `fix/glow-through-floor` | a40707c |
 | 24 | Edges and wrong pieces on loading screens | `fix/loading-screen` (on top of `fix/inventory-icons`) | 93d5e20 |
+| 25 | Thin dark lines across the map | `fix/automap-lines` (on top of `fix/hud-brightness`) | 27b733d |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -269,6 +270,14 @@ Base: upstream `master` at 8543204. Last updated 19 December 2026.
 - **Verified:** ten runs of two level changes in a row, with the old and new build. Old: in five runs the second screen repeats the first character with a gap between its halves, and in two others the archer is cut off at a vertical edge. New: every screen shows one whole character, with no edges.
 - **Left as it is:** the characters look soft because the disc's pictures are small (each half is 160 to 205 pixels wide) and the game stretches them to twice their width.
 
+## 25. Thin dark lines across the map
+
+- **Symptom:** the map has thin dark lines, some broken into dashes, along the edges of the squares it is made of.
+- **Cause:** the map's tiles, 10 x 10 pixels each, lie side by side in one picture. The port draws them enlarged and smoothed, so the edge of each tile took in some of the tile beside it in the picture. Where that one is empty (clear, and nearly black), the edge came out dark.
+- **Fix:** the tiles are drawn from a copy of the picture in which each has a margin that repeats its own edge.
+- **File:** `runtime/con_automap.cpp`
+- **Verified:** the full-screen map in the goblin cave, same place and same frame, with the old and new build: the lines are there before and gone after, and the map's shape and brightness look the same.
+
 ---
 
 ## Known issues
@@ -317,3 +326,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `barrel_shadow_1_before.png`, `barrel_shadow_2_after.png`: change 22, the same barrel at six moments each
 - `torch_floor_1_before.png`, `torch_floor_2_after.png`: change 23, the stairs in the goblin cave
 - `loading_screen_1_before.png`, `loading_screen_2_after.png`: change 24, the same loading screen before and after
+- `map_lines_1_before.png`, `map_lines_2_after.png`: change 25, the map in the goblin cave, enlarged
