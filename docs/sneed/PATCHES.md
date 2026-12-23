@@ -36,6 +36,7 @@ Base: upstream `master` at 8543204. Last updated 23 December 2026.
 | 23 | A torch's glow shows through the floor at the cave stairs | `fix/glow-through-floor` | a40707c |
 | 24 | Edges and wrong pieces on loading screens | `fix/loading-screen` (on top of `fix/inventory-icons`) | 93d5e20 |
 | 25 | Thin dark lines across the map | `fix/automap-lines` (on top of `fix/hud-brightness`) | 27b733d |
+| 26 | A fire half behind a wall has a grey smear in it | `fix/fire-behind-walls` (on top of `fix/glow-through-floor`) | 03fe325 |
 
 **How I tested:** a checkpoint just after a new Barbarian arrives in Kelethin, on an RTX 2060, at the default settings. "GPU time" is the renderer's own figure per picture. Every branch also builds and passes the project's disc-free tests: 3 of 3 C++ tests, and 57 Python tests of which 3 skip themselves (they also skip on unchanged `master`).
 
@@ -278,6 +279,17 @@ Base: upstream `master` at 8543204. Last updated 23 December 2026.
 - **File:** `runtime/con_automap.cpp`
 - **Verified:** the full-screen map in the goblin cave, same place and same frame, with the old and new build: the lines are there before and gone after, and the map's shape and brightness look the same.
 
+## 26. A fire half behind a wall has a grey smear in it
+
+- **Symptom:** where a wall hides part of a burning brazier, the flame has a grey smear along the wall, and sometimes a dark piece of the bowl's rim beside it.
+- **Cause of the smear:** the heat haze over a fire (`drawDistortionParticles`, 0x181758) draws back small patches of the frame taken from a slightly different spot. Next to the wall that spot is the wall itself, so its dark stone was drawn into the flame. The port takes the patches the way the game's code does, so the original should show it too; I have not seen it on a PS2 or an emulator.
+- **Cause of the dark rim:** `fix/glow-through-floor`. It keeps a glow at the light's own distance when the level covers the light, and it counted walls as well as floors. The brazier's bowl then cut the glow.
+- **Fix:** a patch of haze is left out when the part of the frame it comes from shows a piece of the level standing before the fire. The glow check counts only floors and ceilings.
+- **Files:** `runtime/con_particles.cpp`, `runtime/con_world.cpp`, `runtime/con_world.h`
+- **Verified:** pictures at a brazier behind a wall in the goblin cave, with the camera turning around it: the smear and the dark rim are gone. The stairs from four places, four moments each: the torch's glow still does not come through the floor. The shimmer over two open fires is the same, pixel for pixel, in four pictures. The check took 0.3 to 0.5 ms a picture on average and 1.6 ms at most.
+- **Left as it is:** the wall still cuts the flame with a sharp edge, as the game draws it. Characters and objects in front of a fire can still be smeared into it; only the level's own walls and floors are checked.
+- **Differs from the original on purpose:** this hides something the original's code draws.
+
 ---
 
 ## Known issues
@@ -327,3 +339,4 @@ On my PC, not in this repository, in `D:\Champions project\screenshots`:
 - `torch_floor_1_before.png`, `torch_floor_2_after.png`: change 23, the stairs in the goblin cave
 - `loading_screen_1_before.png`, `loading_screen_2_after.png`: change 24, the same loading screen before and after
 - `map_lines_1_before.png`, `map_lines_2_after.png`: change 25, the map in the goblin cave, enlarged
+- `fire_wall_1_before.png`, `fire_wall_2_after.png`, `fire_wall_compare.png`: change 26, a brazier behind a wall in the goblin cave, enlarged

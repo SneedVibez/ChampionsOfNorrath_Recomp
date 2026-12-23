@@ -29,6 +29,7 @@ Merged in this order, the code and `README.md` have no conflicts. `CHANGELOG.md`
 | 17 | `fix/glow-through-floor` |  | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/glow-through-floor?expand=1) |
 | 18 | `fix/loading-screen` | `fix/inventory-icons` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/loading-screen?expand=1) |
 | 19 | `fix/automap-lines` | `fix/hud-brightness` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/automap-lines?expand=1) |
+| 20 | `fix/fire-behind-walls` | `fix/glow-through-floor` | [open](https://github.com/TheBozos/ChampionsOfNorrath_Recomp/compare/master...SneedVibez:ChampionsOfNorrath_Recomp:fix/fire-behind-walls?expand=1) |
 
 ---
 
@@ -596,6 +597,37 @@ _Requested by **sneed**_
 **Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
 
 **Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. Not run on Linux.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+````
+
+---
+
+## fix/fire-behind-walls
+
+**Title:** Keep a wall out of the fire behind it
+
+**Description:**
+
+````markdown
+<!-- claude-projects-attribution: {"github_login":"SneedVibez"} -->
+_Requested by **sneed**_
+
+Builds on `fix/glow-through-floor`; open that one first.
+
+- **Symptom:** where a wall hides part of a burning brazier, the flame has a grey smear along the wall, and sometimes a dark piece of the bowl's rim beside it.
+- **Cause of the smear:** the heat haze over a fire (`drawDistortionParticles`, 0x181758) draws back small patches of the frame taken from a slightly different spot. Next to the wall that spot is the wall itself, so its dark stone was drawn into the flame. The port takes the patches the way the game's code does, so the original should show it too; I have not seen it on a PS2 or an emulator.
+- **Cause of the dark rim:** `fix/glow-through-floor`. It keeps a glow at the light's own distance when the level covers the light, and it counted walls as well as floors. The brazier's bowl then cut the glow.
+- **Fix:** a patch of haze is left out when the part of the frame it comes from shows a piece of the level standing before the fire. The glow check counts only floors and ceilings.
+- **Files:** `runtime/con_particles.cpp`, `runtime/con_world.cpp`, `runtime/con_world.h`
+- **Verified:** pictures at a brazier behind a wall in the goblin cave, with the camera turning around it: the smear and the dark rim are gone. The stairs from four places, four moments each: the torch's glow still does not come through the floor. The shimmer over two open fires is the same, pixel for pixel, in four pictures. The check took 0.3 to 0.5 ms a picture on average and 1.6 ms at most.
+- **Left as it is:** the wall still cuts the flame with a sharp edge, as the game draws it. Characters and objects in front of a fire can still be smeared into it; only the level's own walls and floors are checked.
+
+**The haze part differs from the original on purpose.**
+
+**Docs:** adds a line in `CHANGELOG.md`; the README status does not change.
+
+**Tests:** built on Windows 11 with MSYS2 UCRT64 (GCC 16.2.0) from the USA disc; the disc-free C++ and Python tests pass. The build and the tests ran on `all-fixes` with this merged; the branch by itself had its two changed files compiled. Not run on Linux.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ````
