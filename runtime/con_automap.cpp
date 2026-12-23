@@ -29,7 +29,9 @@ namespace con::automap
         constexpr uint32_t kIcons = 0x006023c8u, kIconSize = 0x1c, kQuestShown = 0x001d39c0u, kQuestOpen = 0x001d3e88u;
         constexpr float kMarkerZoom = 0.125f, kShadowOffset = 2.0f, kIconScale = 0.75f;
         constexpr std::array<std::array<float, 2>, 3> kMarker = {{{0.0f, -1.0f}, {-0.75f, 1.0f}, {0.75f, 1.0f}}};
-        constexpr float kCellPixels = 7.5f, kTilePitch = 10.0f, kTau = 6.28318530717958647692f;
+        constexpr float kCellPixels = 7.5f, kTau = 6.28318530717958647692f;
+        // The tiles' size in their texture, and the margin and pitch they have in the copy drawn from.
+        constexpr uint32_t kTileTexels = 10, kTileMargin = 2, kTilePitch = kTileTexels + 2 * kTileMargin;
 
         template <typename T>
         T guest(const uint8_t *rdram, uint32_t address)
@@ -81,13 +83,28 @@ namespace con::automap
         // The map's tiles as the game's VU1 program draws them: colour 0xff where 0x80 leaves a texel as it is, and an opacity
         // up to 0xff. The renderer takes neither past 0x80, so the colour is in these texels, and twice their opacity (0x1b
         // of 0x80 at most as stored), the vertices then given half of theirs.
+        // The tiles lie side by side in the texture. Drawn larger and filtered, each took in an edge of the ones beside it, as
+        // a line where the map's cells join, so in this copy each has a margin that repeats its own edge.
         std::shared_ptr<const bozo::render::Texture> tileTexture(const uint8_t *rdram, uint32_t lump)
         {
             static std::shared_ptr<const bozo::render::Texture> source, made;
             const auto stored = lumpTexture(rdram, lump);
             if (!stored || stored == source)
                 return stored ? made : nullptr;
-            auto texture = std::make_shared<bozo::render::Texture>(*stored);
+            const uint32_t columns = stored->width / kTileTexels, rows = stored->height / kTileTexels;
+            if (!columns || !rows)
+                return nullptr;
+            auto texture = std::make_shared<bozo::render::Texture>();
+            texture->width = columns * kTilePitch;
+            texture->height = rows * kTilePitch;
+            texture->rgba.resize(size_t(texture->width) * texture->height);
+            const auto from = [](uint32_t at) {
+                const int32_t inTile = std::clamp(int32_t(at % kTilePitch) - int32_t(kTileMargin), 0, int32_t(kTileTexels) - 1);
+                return at / kTilePitch * kTileTexels + uint32_t(inTile);
+            };
+            for (uint32_t y = 0; y < texture->height; ++y)
+                for (uint32_t x = 0; x < texture->width; ++x)
+                    texture->rgba[size_t(y) * texture->width + x] = stored->rgba[size_t(from(y)) * stored->width + from(x)];
             for (uint32_t &texel : texture->rgba) {
                 uint32_t out = std::min((texel >> 24) * 2u, 0xffu) << 24;
                 for (uint32_t shift = 0; shift < 24; shift += 8)
@@ -95,6 +112,7 @@ namespace con::automap
                 texel = out;
             }
             texture->key = stored->key ^ 0x9e3779b97f4a7c15ull;
+            texture->version = 1;
             source = stored;
             return made = texture;
         }
@@ -249,7 +267,7 @@ namespace con::automap
                     const uint8_t tile = guest<uint8_t>(rdram, cell(i, j)), flags = guest<uint8_t>(rdram, cell(i, j) + 1);
                     // As the game's VU1 program (0x334210) reads a cell: the tile's column and its orientation in the first byte, its
                     // row in the low bits of the second, under the fog.
-                    const float u = float(tile & 31u) * kTilePitch, v = float(flags & 15u) * kTilePitch;
+                    const float u = float((tile & 31u) * kTilePitch + kTileMargin), v = float((flags & 15u) * kTilePitch + kTileMargin);
                     const std::array<std::array<float, 2>, 4> uv = {{{u, v}, {u, v + span}, {u + span, v}, {u + span, v + span}}};
                     const auto &slot = kOrientations[tile >> 5];
                     const std::array<std::array<float, 2>, 4> at = {corner(i, j), corner(i, j + 1), corner(i + 1, j), corner(i + 1, j + 1)};
