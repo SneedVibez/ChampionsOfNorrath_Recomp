@@ -32,7 +32,7 @@ namespace con::particles
         constexpr float kLineNear = 20.0f, kLineGuardX = 1400.0f, kLineGuardY = 1000.0f;
         constexpr uint32_t kView = 0x0037ef00u, kFaceRecords = 0x006ec880u;
         constexpr int32_t kFaceCount = -0xff8, kGlowTexture = -0x2a88;
-        constexpr float kGlowMount = 8.0f, kGlowReach = 2.0f;
+        constexpr float kGlowMount = 8.0f, kGlowReach = 2.0f, kHazeClearance = 8.0f;
         constexpr uint16_t kRotated = 0x1, kAdditive = 0x2, kBackground = 0x4;
         constexpr size_t kMaxFaceTextures = 256;
         constexpr uint32_t kMainSystem = 0x0037f730u, kViewProjection = 0x0037ef30u, kLifetimes = 0x0037f720u;
@@ -259,6 +259,8 @@ namespace con::particles
         }
 
         // Heat haze: each particle's patch of the frame, taken from a jittered spot, drawn back as a fan that fades to its rim.
+        // A patch taken from where the level stands before the particle is left out: it drew pieces of a dark wall into the
+        // fire behind it.
         void drawDistortionParticles(uint8_t *rdram, R5900Context *ctx, Runtime *)
         {
             ctx->pc = getRegU32(ctx, 31);
@@ -269,6 +271,8 @@ namespace con::particles
             batch.material.sampleTarget = true;
             batch.material.blend = bozo::render::Material::Blend::Alpha;
             batch.material.depthWrite = false;
+            std::vector<con::world::Part> sources;
+            std::vector<std::array<float, 3>> points;
             int32_t budget = kDistortionBudget;
             const float extent = con::widescreen::extent();
             const int32_t frameLeft = int32_t(640.0f * extent), frameRight = int32_t(1280.0f * extent) - 2;
@@ -309,7 +313,23 @@ namespace con::particles
                                                                      vertex(1, 1, right, bottom, 0), vertex(-1, 1, 1, bottom, 0)};
                     for (uint32_t c = 0; c < 4; ++c)
                         batch.vertices.insert(batch.vertices.end(), {centre, rim[c], rim[(c + 1) % 4]});
+                    const float left = float(sx - frameLeft), top = float(sy - 224);
+                    sources.push_back({left, top, left + float(width), top + float(height), 1.0f, w - kHazeClearance});
+                    points.push_back({clip[0], clip[1], w});
                 });
+            if (!sources.empty()) {
+                con::world::Part whole = sources.front();
+                for (const auto &source : sources)
+                    whole = {std::min(whole.left, source.left), std::min(whole.top, source.top), std::max(whole.right, source.right),
+                             std::max(whole.bottom, source.bottom), 1.0f, std::max(whole.farthest, source.farthest)};
+                const auto surfaces = con::world::surfacesNear(m, whole);
+                const size_t each = batch.vertices.size() / sources.size();
+                size_t kept = 0;
+                for (size_t n = 0; n < sources.size(); ++n)
+                    if (!con::world::anyReaches(surfaces, sources[n], points[n]))
+                        std::copy_n(batch.vertices.begin() + std::ptrdiff_t(n * each), each, batch.vertices.begin() + std::ptrdiff_t(kept++ * each));
+                batch.vertices.resize(kept * each);
+            }
             if (!batch.vertices.empty())
                 g_batches.push_back(std::move(batch));
         }
@@ -367,7 +387,7 @@ namespace con::particles
             return texture;
         }
 
-        // Whether the level covers a point from the camera by a surface no further from it than `reach`.
+        // Whether a floor of the level covers a point from the camera, no further from it than `reach`.
         bool covered(const uint8_t *rdram, const std::array<float, 3> &at, float reach)
         {
             std::array<float, 3> eye{};
@@ -380,12 +400,12 @@ namespace con::particles
             std::array<float, 3> end{};
             for (uint32_t k = 0; k < 3; ++k)
                 end[k] = at[k] + (eye[k] - at[k]) * (reach / distance);
-            return con::world::firstSurface(at, end, kGlowMount / reach) < 1.0f;
+            return con::world::firstFloor(at, end, kGlowMount / reach) < 1.0f;
         }
 
         // The game draws a face `radius` nearer than it is, so that what a light hangs on does not cut its glow. A torch
-        // just under a floor (the stairs of the goblins' caves) got its glow lifted out of that floor: one that the level
-        // covers stays where it is.
+        // just under a floor (the stairs of the goblins' caves) got its glow lifted out of that floor: one that a floor
+        // covers stays where it is. One behind a wall is drawn as the game does, or the bowl a fire burns in would cut it.
         void faceSprite(const uint8_t *rdram, uint32_t record, const bozo::render::Texture &texture, bool glow,
                         std::vector<bozo::render::Vertex> &out)
         {
